@@ -23,6 +23,37 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 
+/// <summary>
+/// Entry type of the bflat executable: it re-launches through a symbolic link when needed, builds the root command
+/// with the <c>build</c> and <c>build-il</c> verbs and the <c>--info</c> option, and applies the top-level error
+/// boundary.
+/// </summary>
+/// <remarks>
+/// The private <c>Main</c> entry point carries this contract, in order:
+/// <list type="number">
+/// <item><description>
+/// When <see cref="Environment.ProcessPath"/> is known and <see cref="File.ResolveLinkTarget(string, bool)"/>, asked
+/// for the final target, resolves it to a link target, that final target is started with the same arguments before
+/// any other work, waited for with no timeout (TS-2), and its exit code is returned [src/bflat/Program.cs:L32-42].
+/// </description></item>
+/// <item><description>
+/// Otherwise the <c>Total</c> phase timer starts, printed only when <c>BFLAT_TIMINGS</c> enables timing (see
+/// <see cref="PerfWatch"/>) [src/bflat/Program.cs:L44], and the root command is built with the banner,
+/// <see cref="BuildCommand.Create"/>, <see cref="ILBuildCommand.Create"/> and <c>--info</c>. With <c>--info</c>,
+/// the root handler prints the <c>.NET Runtime</c> and <c>C# Compiler</c> versions from the assembly metadata keys
+/// <c>BflatRuntimeVersion</c> and <c>MicrosoftCodeAnalysisCSharpVersion</c> [src/bflat/bflat.csproj:L22-31];
+/// without it, the handler writes help to standard output. The parser adds <c>-v</c> as the version option,
+/// parse-error reporting and help [src/bflat/Program.cs:L46-85].
+/// </description></item>
+/// <item><description>
+/// <c>parser.Invoke</c> returns the verb's exit code. In release builds of bflat (compiled without <c>DEBUG</c>)
+/// only this step is inside the <c>try</c>: an exception is written to standard error as <c>Error: </c> plus its
+/// message, then the full exception text, and 1 is returned [src/bflat/Program.cs:L90-99]. Failures in steps 1 and 2
+/// are not caught, and <c>DEBUG</c> builds of bflat let every exception escape [src/bflat/Program.cs:L87-88]. Exit
+/// codes for parse errors are defined by System.CommandLine (external; not established in the repository).
+/// </description></item>
+/// </list>
+/// </remarks>
 class Program
 {
     private readonly static Option<bool> InfoOption = new Option<bool>("--info", "Show .NET information");
