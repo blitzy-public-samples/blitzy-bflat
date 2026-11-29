@@ -38,6 +38,19 @@ using Internal.TypeSystem;
 using Internal.IL;
 using Internal.TypeSystem.Ecma;
 
+/// <summary>
+/// The <c>build</c> verb: compiles C# sources into a native executable, shared library or UEFI image in one process.
+/// Roslyn emits the IL assembly in memory, ILCompiler with RyuJIT compiles it to an object file, the bundled
+/// <c>lld</c> links it, and <c>llvm-objcopy</c> optionally splits off the debug symbols.
+/// </summary>
+/// <remarks>
+/// <see cref="Handle"/> sets the process-wide <c>SettingsTunnel</c> statics <c>ZerolibLike</c>, <c>EmitGCInfo</c>,
+/// <c>EmitEHInfo</c> and <c>EmitGSCookies</c> whenever the standard library is not <c>DotNet</c>
+/// [src/bflat/BuildCommand.cs:L321-329]. No repository code resets them
+/// [`git grep -n SettingsTunnel 5c2a614 -- src`: matches only src/bflat/BuildCommand.cs:L323-328], so they persist for
+/// the rest of the process. The child tools run synchronously with no timeout (TS-2)
+/// [src/bflat/BuildCommand.cs:L1024-1034].
+/// </remarks>
 internal class BuildCommand : CommandBase
 {
     private const string DefaultSystemModule = "System.Private.CoreLib";
@@ -90,6 +103,16 @@ internal class BuildCommand : CommandBase
         ArgumentHelpName = "Feature=[true|false]",
     };
 
+    /// <summary>
+    /// Creates the <c>build</c> command.
+    /// </summary>
+    /// <returns>The <c>build</c> <see cref="Command"/>: the file-list argument and 30 options, with a new
+    /// <see cref="BuildCommand"/> as its handler [src/bflat/BuildCommand.cs:L93-132].</returns>
+    /// <remarks>
+    /// The file-list argument and ten of the options are the shared <see cref="CommonOptions"/> instances, which
+    /// <c>build-il</c> also registers [src/bflat/ILBuildCommand.cs:L44-54]; the other twenty options belong to this verb
+    /// only [src/bflat/BuildCommand.cs:L46-91].
+    /// </remarks>
     public static Command Create()
     {
         var command = new Command("build", "Compiles the specified C# source files into native code")
@@ -143,6 +166,60 @@ internal class BuildCommand : CommandBase
         }
     }
 
+    /// <summary>
+    /// Runs the native compilation pipeline for one parsed <c>build</c> command line.
+    /// </summary>
+    /// <param name="result">The parsed <c>build</c> command line.</param>
+    /// <returns>0 on success or with <c>-c</c>; 1 when Roslyn reports errors or the probed library directory is
+    /// missing; the non-zero exit code of <c>lld</c> when linking fails; or the non-zero exit code of the first
+    /// <c>llvm-objcopy</c> pass when that pass fails [src/bflat/BuildCommand.cs:L1059-1060],
+    /// [src/bflat/BuildCommand.cs:L1068].</returns>
+    /// <exception cref="System.NotImplementedException">Thrown when the host OS is neither Windows nor Linux
+    /// [src/bflat/BuildCommand.cs:L170-176].</exception>
+    /// <exception cref="System.Runtime.CompilerServices.SwitchExpressionException">Thrown when the host process
+    /// architecture is neither x64 nor arm64: the switch has no default arm, and warning CS8509 is suppressed for the
+    /// file [src/bflat/BuildCommand.cs:L17], [src/bflat/BuildCommand.cs:L178-182].</exception>
+    /// <exception cref="System.Exception">Thrown when <c>--arch</c> is not <c>x64</c>, <c>arm64</c> or <c>x86</c>
+    /// [src/bflat/BuildCommand.cs:L187-192]; when <c>--os</c> is not <c>windows</c>, <c>linux</c> or <c>uefi</c>
+    /// [src/bflat/BuildCommand.cs:L198-203], both compared case-insensitively; when <c>--langversion</c> is not
+    /// recognised, through <c>ILBuildCommand.CreateCompilation</c> [src/bflat/ILBuildCommand.cs:L193-196]; or when
+    /// <c>-m</c> requests <c>native</c> for an architecture other than the host's, or names an empty or unrecognised
+    /// instruction set or an unsupported combination, through <c>Helpers.ConfigureInstructionSetSupport</c>
+    /// [src/bflat/InstructionSetHelpers.cs:L85], [src/bflat/InstructionSetHelpers.cs:L158-203].</exception>
+    /// <exception cref="System.NotSupportedException">Thrown when an instruction-set implication fails while the
+    /// optimistic instruction set is computed, through <c>Helpers.ConfigureInstructionSetSupport</c>
+    /// [src/bflat/InstructionSetHelpers.cs:L275].</exception>
+    /// <remarks>
+    /// <para>
+    /// Branch order: when Roslyn's in-memory emit fails, the errors and the warnings reported as errors are written to
+    /// stderr and 1 is returned before any native work [src/bflat/BuildCommand.cs:L254-271]. Without <c>--target</c>,
+    /// the output kind is inferred: sources without an entry point make a shared library, others an executable
+    /// [src/bflat/BuildCommand.cs:L237-248]. With <c>-o</c>, the given path is used as is; without it, the output is
+    /// named by target: <c>.exe</c> or <c>.dll</c> on Windows, <c>.efi</c> on UEFI, no suffix for a Linux executable
+    /// and <c>lib&lt;name&gt;.so</c> for a Linux shared library [src/bflat/BuildCommand.cs:L274-300]. When
+    /// <c>BFLAT_LIB</c> is unset and the probed <c>lib/&lt;os&gt;/&lt;arch&gt;[/&lt;libc&gt;]</c> directory under the
+    /// layout root does not exist, an error goes to stderr and 1 is returned [src/bflat/BuildCommand.cs:L354-394].
+    /// The object file, and for shared libraries the exports file, are written beside the output
+    /// [src/bflat/BuildCommand.cs:L764], [src/bflat/BuildCommand.cs:L770-782]. With <c>-c</c>, 0 is returned and both
+    /// are kept [src/bflat/BuildCommand.cs:L794-797]. Otherwise <c>lld</c> runs with its output not captured, deletion
+    /// of the intermediates is attempted with failures ignored, and a non-zero <c>lld</c> code is returned as is
+    /// [src/bflat/BuildCommand.cs:L1024-1042], [src/bflat/BuildCommand.cs:L1068]. Only after <c>lld</c> returns 0, for
+    /// Linux targets with <c>--separate-symbols</c>, three <c>llvm-objcopy</c> passes run, and only the first pass's
+    /// exit code is checked (TS-1) [src/bflat/BuildCommand.cs:L1044-1066].
+    /// </para>
+    /// <para>
+    /// Options and settings: the optimisation mode is <c>-Os</c>, then <c>-Ot</c>, then <c>-O0</c>, then blended, in
+    /// that precedence, with a warning on stdout when <c>-Os</c> overrides <c>-Ot</c> [src/bflat/BuildCommand.cs:L152-162];
+    /// the Roslyn compilation is Release unless <c>-O0</c> is given [src/bflat/BuildCommand.cs:L207]. Each phase is
+    /// timed with <see cref="PerfWatch"/>, which lists the phase names. A <c>--feature</c> value other than lowercase
+    /// <c>false</c> enables the switch (TS-3), and malformed entries are dropped silently (TS-9)
+    /// [src/bflat/BuildCommand.cs:L555-564].
+    /// <c>--libc</c> is not validated (TS-4) [src/bflat/BuildCommand.cs:L352], [src/bflat/BuildCommand.cs:L386],
+    /// [src/bflat/BuildCommand.cs:L887]. The linker and symbol tool come from <c>BFLAT_LD</c> and <c>BFLAT_OBJCOPY</c>
+    /// when set, otherwise from the layout's <c>bin/</c> [src/bflat/BuildCommand.cs:L806-812],
+    /// [src/bflat/BuildCommand.cs:L1051-1056].
+    /// </para>
+    /// </remarks>
     public override int Handle(ParseResult result)
     {
         bool nooptimize = result.GetValueForOption(DisableOptimizationOption);
