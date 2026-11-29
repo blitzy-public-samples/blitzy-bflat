@@ -22,29 +22,50 @@ sequenceDiagram
     participant ACR as ACR, layout images only (Proposal)
     Note over TR,ACR: Proposal, design only and not built, infrastructure deployed with Bicep
     TR->>RP: start the CD flow
+    RP->>FW: runner egress only through the allowlist to the GitHub Actions service endpoints the runner needs, hosts to be verified, R-40
+    FW->>UP: outbound runner connection to the GitHub Actions service, no inbound path
     RP->>MJ: run the mirror job
     MJ->>KV: read the GitHub credential
     KV-->>MJ: credential with package read access, its supply to NuGet without a persisted clear-text file to be defined, R-39
-    MJ->>FW: egress only through the allowlist, hosts to be verified, R-40
-    FW->>UP: package restore of the whole resolved dependency closure, authenticated with the GitHub credential, collection mechanism to be defined, R-9
-    FW->>UP: download of the 21 release ZIPs
-    UP-->>Q: packages and ZIPs into quarantine
+    MJ->>Q: before any restore, set up the quarantine path as the DownloadCachePath ZIP cache and as the restore's package folder
+    MJ->>FW: egress only through the allowlist of the package and release hosts and the hosts that release downloads redirect to, hosts to be verified, R-40
+    FW->>UP: download of the 21 release ZIPs, without the GitHub credential
+    UP-->>FW: the 21 release ZIPs
+    FW-->>MJ: returned on the mirror job's own egress connection, no inbound path
+    MJ->>Q: write the 21 ZIPs under the versioned DownloadCachePath names
+    MJ->>FW: restore of the repository's projects in the quarantine path, its ZIP download targets find every ZIP present
+    FW->>UP: package restore of the whole resolved dependency closure, the GitHub credential only on the GitHub Packages leg, other package sources without it
+    UP-->>FW: packages of the closure
+    FW-->>MJ: returned on the same egress connection, no inbound path
+    MJ->>Q: write every package of the resolved closure, collection mechanism to be defined, R-9
     MJ->>Q: compute SHA-256 digests
-    alt first promotion of a version
-        MJ->>AP: review request, upstream digests or signatures compared where published, R-28
+    alt first promotion of a version, no approved record yet
+        MJ->>MJ: compare with upstream digests or signatures where upstream publishes them, their availability not established, R-28
+        MJ->>AP: review request with the comparison result
         AP->>Q: review the quarantined content
-        AP-->>MJ: approval, SHA-256 digests recorded under change control
-    else later run
-        MJ->>MJ: compare digests with the approved record
+        opt upstream comparison passed or no upstream metadata, and NYPA approves
+            AP-->>MJ: approval, the approver records the SHA-256 digests under change control as the approved record
+        end
+    else later run, against the approved record of a gated first promotion
+        MJ->>MJ: compare the recomputed digests with the approved record
     end
-    alt digest mismatch with the approved record
-        MJ->>MON: raise an alert
+    alt upstream comparison failed, approval missing or denied, or digests differ from the approved record
         Note over MJ,Q: promotion stops, content stays in quarantine, BuildLayouts does not run
-    else digests match or first promotion approved
+        opt digests differ from the approved record
+            MJ->>MON: raise an alert
+        end
+    else first promotion with the upstream comparison passed or no upstream metadata, and approval given, or later run with matching digests
         MJ->>BM: promote ZIPs and packages
+        BA->>BA: work in an isolated workspace whose NuGet package cache and extraction and layout output are empty or verified against the approved record, so only approved inputs can satisfy restore and extraction even where caches exist, repository files unchanged
         BA->>BM: fetch approved content
-        BA->>BA: re-verify digests, stage ZIPs under the versioned DownloadCachePath names and packages in a local NuGet folder
-        BA->>BA: run the unchanged BuildLayouts, restore only from that folder through an agent-side NuGet configuration outside the repository, no upstream download
-        BA->>BA: run debloat
-        BA->>ACR: push one layout image per host and bflat version
+        BA->>BA: before the build's implicit restore, stage the 21 ZIPs under the versioned DownloadCachePath names and the packages in a local NuGet folder
+        BA->>BA: re-verify every staged ZIP and package against the approved, change-controlled record
+        alt a required ZIP or package is missing, or a staged or cached input differs from the approved record
+            BA->>MON: raise an alert
+            Note over BA,ACR: BuildLayouts does not run
+        else every input matches the approved record
+            BA->>BA: run the unchanged BuildLayouts for all four hosts, restore only from that folder through an agent-side NuGet configuration outside the repository, no upstream download
+            BA->>BA: run debloat
+            BA->>ACR: push the Linux x64 and arm64 host layout images, one per host and bflat version
+        end
     end
