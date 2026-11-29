@@ -39,15 +39,11 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Ignores both parameters and does nothing [src/zerolib/Internal/Startup.Efi.cs:L41-44]. ZeroLib's
-        /// <c>EfiMain</c> passes no command-line arguments: it calls the managed entry with 0 and null
-        /// [src/zerolib/Internal/Startup.Efi.cs:L36].
+        /// Does nothing on UEFI [src/zerolib/Internal/Startup.Efi.cs:L41-44], where ZeroLib's <c>EfiMain</c> passes no
+        /// command-line arguments: it calls the managed entry with 0 and null [src/zerolib/Internal/Startup.Efi.cs:L36].
         /// </summary>
-        /// <param name="argc">Ignored: the source comment says that both values "are garbage because EfiMain didn't
-        /// pass any" [src/zerolib/Internal/Startup.Efi.cs:L43], and <c>EfiMain</c> calls the managed entry with 0 and
-        /// null [src/zerolib/Internal/Startup.Efi.cs:L36].</param>
-        /// <param name="argv">Ignored, for the same reason as <paramref name="argc"/>
-        /// [src/zerolib/Internal/Startup.Efi.cs:L36], [src/zerolib/Internal/Startup.Efi.cs:L43].</param>
+        /// <param name="argc">Ignored [src/zerolib/Internal/Startup.Efi.cs:L41-44].</param>
+        /// <param name="argv">Ignored, like <paramref name="argc"/>.</param>
         /// <remarks>
         /// Assumption: compiler-generated startup code calls this method (reason: no caller exists in the repository
         /// [`git grep -n -e InitializeCommandLineArgs --and --not -e 'internal static unsafe void InitializeCommandLineArgs' 5c2a614 -- src`: no match],
@@ -60,20 +56,18 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Returns a new empty <c>string</c> array on every call [src/zerolib/Internal/Startup.Efi.cs:L46-49]. It reads
-        /// no argument state, and ZeroLib's <c>EfiMain</c> calls the managed entry with 0 and null
-        /// [src/zerolib/Internal/Startup.Efi.cs:L36].
+        /// Supplies no command-line arguments on UEFI and reads no argument state
+        /// [src/zerolib/Internal/Startup.Efi.cs:L46-49].
         /// </summary>
         /// <returns>A new empty <c>string</c> array [src/zerolib/Internal/Startup.Efi.cs:L48].</returns>
         /// <remarks>
+        /// <para>Each call allocates its own array [src/zerolib/Internal/Startup.Efi.cs:L48], which is never freed,
+        /// because ZeroLib has no garbage collector [src/zerolib/README.md:L6].</para>
         /// <para>Assumption: compiler-generated startup code calls this method and passes the returned array to the
         /// program's <c>Main</c> (reason: no caller exists in the repository
         /// [`git grep -n -e GetMainMethodArguments --and --not -e 'internal static string\[\] GetMainMethodArguments()' 5c2a614 -- src`: no match],
-        /// the source comment on <c>StartupCodeHelpers</c> says that the compiler looks for this class and its helpers
-        /// that initialize the process [src/zerolib/Internal/Stubs.cs:L56-58], and the method's name states that
-        /// role).</para>
-        /// <para>Each call allocates a new array [src/zerolib/Internal/Startup.Efi.cs:L48], and ZeroLib never frees
-        /// memory [src/zerolib/README.md:L6].</para>
+        /// and the source comment on <c>StartupCodeHelpers</c> says that the compiler looks for this class and its
+        /// helpers that initialize the process [src/zerolib/Internal/Stubs.cs:L56-58]).</para>
         /// </remarks>
         internal static string[] GetMainMethodArguments()
         {
@@ -88,12 +82,13 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/Internal/Startup.Efi.cs:L105].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib never reads the value: <c>_handle</c> is private, the struct declares no other member
-    /// [src/zerolib/Internal/Startup.Efi.cs:L53-56], and no code names <c>_handle</c> outside its declaration
+    /// <para>ZeroLib never reads the value: <c>_handle</c> is private and the struct declares no other member
+    /// [src/zerolib/Internal/Startup.Efi.cs:L53-56]
     /// [`git grep -n -w -e _handle --and --not -e 'private IntPtr _handle;' 5c2a614 -- src`: no match].</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L52-56]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L52-56]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     struct EFI_HANDLE
@@ -112,8 +107,9 @@ namespace Internal.Runtime.CompilerHelpers
     /// <see cref="OutputString"/>, <see cref="SetAttribute"/> and <see cref="SetCursorPosition"/> in the second, sixth
     /// and eighth pointer-sized slots [src/zerolib/Internal/Startup.Efi.cs:L59-69].</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L58-69]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L58-69]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL
@@ -140,7 +136,7 @@ namespace Internal.Runtime.CompilerHelpers
         /// </summary>
         /// <remarks>
         /// The value is passed without translation [src/zerolib/System/Console.Efi.cs:L35]; how the firmware interprets
-        /// it is defined by the UEFI Specification (external, [10]) and is not verified in this run.
+        /// it is defined by the UEFI Specification (external, [10]), and the repository does not establish it.
         /// </remarks>
         public readonly delegate* unmanaged<void*, uint, void> SetAttribute;
         private readonly IntPtr _pad4;
@@ -158,9 +154,9 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Console.Efi.cs:L54-58].
     /// </summary>
     /// <remarks>
-    /// Sequential layout fixes a local declaration order of the fields [src/zerolib/Internal/Startup.Efi.cs:L71-76]; it
-    /// is not verified against a foreign ABI. The correspondence to the UEFI type of the same name is external (UEFI
-    /// Specification, [10]) and is not verified in this run.
+    /// Sequential layout fixes a local declaration order of the fields [src/zerolib/Internal/Startup.Efi.cs:L71-76]; the
+    /// repository does not establish that this order matches the firmware's ABI. The struct's correspondence to the
+    /// UEFI type of the same name is external (UEFI Specification, [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     readonly struct EFI_INPUT_KEY
@@ -174,25 +170,28 @@ namespace Internal.Runtime.CompilerHelpers
         public readonly ushort ScanCode;
         /// <summary>
         /// <c>Console</c> copies this field into its key buffer as a <c>char</c> after a key read that returns zero
-        /// [src/zerolib/System/Console.Efi.cs:L55], [src/zerolib/System/Console.Efi.cs:L57], and
-        /// <c>Console.ReadKey</c> returns it as the key character [src/zerolib/System/Console.Efi.cs:L81].
+        /// [src/zerolib/System/Console.Efi.cs:L55], [src/zerolib/System/Console.Efi.cs:L57].
+        /// <c>Console.ReadKey</c> forwards that character to the <c>ConsoleKeyInfo</c> constructor
+        /// [src/zerolib/System/Console.Efi.cs:L81], which discards it and keeps only <c>Key</c>
+        /// [src/zerolib/System/Console.cs:L36-39], [src/zerolib/System/Console.cs:L41].
         /// </summary>
         public readonly ushort UnicodeChar;
     }
 
     /// <summary>
-    /// <c>Console</c> reads keys through <see cref="ReadKeyStroke"/> [src/zerolib/System/Console.Efi.cs:L55], the only
-    /// non-private member this table declares [src/zerolib/Internal/Startup.Efi.cs:L78-83].
+    /// <c>Console</c> reads keys through this table to fill its key and scan-code buffers
+    /// [src/zerolib/System/Console.Efi.cs:L50-61].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib reaches it through <see cref="EFI_SYSTEM_TABLE.ConIn"/>, and every line that names that field,
-    /// other than its declaration, also names <see cref="ReadKeyStroke"/> [src/zerolib/System/Console.Efi.cs:L55]
+    /// <para>ZeroLib uses this table only to call <see cref="ReadKeyStroke"/> through
+    /// <see cref="EFI_SYSTEM_TABLE.ConIn"/> [src/zerolib/System/Console.Efi.cs:L55]
     /// [`git grep -n -w -e ConIn --and --not -e ReadKeyStroke --and --not -e 'EFI_SIMPLE_TEXT_INPUT_PROTOCOL\* ConIn;' 5c2a614 -- src`: no match].
     /// The private pad places <see cref="ReadKeyStroke"/> in the second pointer-sized slot
     /// [src/zerolib/Internal/Startup.Efi.cs:L79-83].</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L78-83]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L78-83]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_SIMPLE_TEXT_INPUT_PROTOCOL
@@ -204,9 +203,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// </summary>
         /// <remarks>
         /// A zero return is treated as a key read, and both key fields are buffered; any other return reports that no
-        /// key is available [src/zerolib/System/Console.Efi.cs:L55-61]. Its call in <c>Console</c> runs only while the
-        /// scan-code buffer is zero [src/zerolib/System/Console.Efi.cs:L52-55], and no line other than that call
-        /// [src/zerolib/System/Console.Efi.cs:L55] and its declaration [src/zerolib/Internal/Startup.Efi.cs:L82] names it
+        /// key is available [src/zerolib/System/Console.Efi.cs:L55-61]. <c>Console.FillBuffer</c> is its only caller
+        /// and calls it only while the scan-code buffer is zero [src/zerolib/System/Console.Efi.cs:L50-55]
         /// [`git grep -n -w -e ReadKeyStroke --and --not -e 'EFI_INPUT_KEY\*, ulong. ReadKeyStroke;' --and --not -e 'ConIn-.ReadKeyStroke(EfiSystemTable-.ConIn, .key) == 0)' 5c2a614 -- src`: no match].
         /// </remarks>
         public readonly delegate* unmanaged<void*, EFI_INPUT_KEY*, ulong> ReadKeyStroke;
@@ -223,8 +221,9 @@ namespace Internal.Runtime.CompilerHelpers
     /// <para>ZeroLib reads neither the header nor any of its fields
     /// [`git grep -n -w -E -e 'Hdr|Signature|Revision|HeaderSize|Crc32|Reserved' --and --not -e 'readonly (ulong|uint|EFI_TABLE_HEADER) (Hdr|Signature|Revision|HeaderSize|Crc32|Reserved);' 5c2a614 -- src/zerolib`: no match].</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L85-93]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L85-93]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     readonly struct EFI_TABLE_HEADER
@@ -236,8 +235,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e Signature --and --not -e 'public readonly ulong Signature;' 5c2a614 -- src/zerolib`: no match]. Its meaning
-        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified
-        /// in this run.
+        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository
+        /// does not establish it.
         /// </remarks>
         public readonly ulong Signature;
         /// <summary>
@@ -247,8 +246,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e Revision --and --not -e 'public readonly uint Revision;' 5c2a614 -- src/zerolib`: no match]. Its meaning
-        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified
-        /// in this run.
+        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository
+        /// does not establish it.
         /// </remarks>
         public readonly uint Revision;
         /// <summary>
@@ -258,8 +257,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e HeaderSize --and --not -e 'public readonly uint HeaderSize;' 5c2a614 -- src/zerolib`: no match]. Its meaning
-        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified
-        /// in this run.
+        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository
+        /// does not establish it.
         /// </remarks>
         public readonly uint HeaderSize;
         /// <summary>
@@ -269,8 +268,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e Crc32 --and --not -e 'public readonly uint Crc32;' 5c2a614 -- src/zerolib`: no match]. Its meaning as a
-        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified in
-        /// this run.
+        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository does not
+        /// establish it.
         /// </remarks>
         public readonly uint Crc32;
         /// <summary>
@@ -280,8 +279,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e Reserved --and --not -e 'public readonly uint Reserved;' 5c2a614 -- src/zerolib`: no match]. Its meaning
-        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified
-        /// in this run.
+        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository
+        /// does not establish it.
         /// </remarks>
         public readonly uint Reserved;
     }
@@ -294,17 +293,18 @@ namespace Internal.Runtime.CompilerHelpers
     /// </summary>
     /// <remarks>
     /// <para>The pointer is kept in a process-wide static and read through <c>EfiSystemTable</c>
-    /// [src/zerolib/System/Object.Efi.cs:L25], [src/zerolib/System/Object.Efi.cs:L27-28]. ZeroLib reads
+    /// [src/zerolib/System/Object.Efi.cs:L25], [src/zerolib/System/Object.Efi.cs:L27-28]. ZeroLib reads only
     /// <see cref="ConIn"/>, <see cref="ConOut"/>, <see cref="RuntimeServices"/> and <see cref="BootServices"/>
     /// [src/zerolib/System/Console.Efi.cs:L55], [src/zerolib/System/Console.Efi.cs:L28],
     /// [src/zerolib/System/Environment.Efi.cs:L43], [src/zerolib/Internal/Stubs.cs:L149],
-    /// [src/zerolib/System/Thread.Efi.cs:L25], and names none of the other seven fields outside their declarations
+    /// [src/zerolib/System/Thread.Efi.cs:L25]
     /// [`git grep -n -w -E -e 'Hdr|FirmwareVendor|FirmwareRevision|ConsoleInHandle|ConsoleOutHandle|StandardErrorHandle|StdErr' --and --not -e 'public readonly [A-Za-z_]+\*? (Hdr|FirmwareVendor|FirmwareRevision|ConsoleInHandle|ConsoleOutHandle|StandardErrorHandle|StdErr);' --and --not -e 'readonly EFI_TABLE_HEADER Hdr;' 5c2a614 -- src/zerolib`: no match].
     /// The fields declared before the four read ones fix their positions
     /// [src/zerolib/Internal/Startup.Efi.cs:L96-109].</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L95-109]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L95-109]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_SYSTEM_TABLE
@@ -316,8 +316,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e Hdr --and --not -e 'readonly EFI_TABLE_HEADER Hdr;' 5c2a614 -- src/zerolib`: no match]. Its meaning as a
-        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified in
-        /// this run.
+        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository does not
+        /// establish it.
         /// </remarks>
         public readonly EFI_TABLE_HEADER Hdr;
         /// <summary>
@@ -327,8 +327,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e FirmwareVendor --and --not -e 'public readonly char\* FirmwareVendor;' 5c2a614 -- src/zerolib`: no match]. Its
-        /// meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not
-        /// verified in this run.
+        /// meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the
+        /// repository does not establish it.
         /// </remarks>
         public readonly char* FirmwareVendor;
         /// <summary>
@@ -338,8 +338,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e FirmwareRevision --and --not -e 'public readonly uint FirmwareRevision;' 5c2a614 -- src/zerolib`: no match]. Its
-        /// meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not
-        /// verified in this run.
+        /// meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the
+        /// repository does not establish it.
         /// </remarks>
         public readonly uint FirmwareRevision;
         /// <summary>
@@ -349,8 +349,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e ConsoleInHandle --and --not -e 'public readonly EFI_HANDLE ConsoleInHandle;' 5c2a614 -- src/zerolib`: no match]. Its
-        /// meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not
-        /// verified in this run.
+        /// meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the
+        /// repository does not establish it.
         /// </remarks>
         public readonly EFI_HANDLE ConsoleInHandle;
         /// <summary>
@@ -366,8 +366,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e ConsoleOutHandle --and --not -e 'public readonly EFI_HANDLE ConsoleOutHandle;' 5c2a614 -- src/zerolib`: no match]. Its
-        /// meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not
-        /// verified in this run.
+        /// meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the
+        /// repository does not establish it.
         /// </remarks>
         public readonly EFI_HANDLE ConsoleOutHandle;
         /// <summary>
@@ -384,8 +384,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e StandardErrorHandle --and --not -e 'public readonly EFI_HANDLE StandardErrorHandle;' 5c2a614 -- src/zerolib`: no match].
-        /// Its meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is
-        /// not verified in this run.
+        /// Its meaning as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the
+        /// repository does not establish it.
         /// </remarks>
         public readonly EFI_HANDLE StandardErrorHandle;
         /// <summary>
@@ -397,7 +397,7 @@ namespace Internal.Runtime.CompilerHelpers
         /// [`git grep -n -w -e StdErr --and --not -e 'public readonly EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL\* StdErr;' 5c2a614 -- src/zerolib`: no match]. Console and
         /// <c>FailFast</c> output both go through <see cref="ConOut"/> [src/zerolib/System/Console.Efi.cs:L28],
         /// [src/zerolib/System/Environment.Efi.cs:L30]. Its meaning as a member of the UEFI structure is defined by the
-        /// UEFI Specification (external, [10]) and is not verified in this run.
+        /// UEFI Specification (external, [10]); the repository does not establish it.
         /// </remarks>
         public readonly EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL* StdErr;
         /// <summary>
@@ -422,71 +422,79 @@ namespace Internal.Runtime.CompilerHelpers
     /// <para><c>TickCount64</c> combines the fields with approximate calendar arithmetic, counting 365 days per year
     /// and 31 days per month, so its result is not an exact elapsed-time count
     /// [src/zerolib/System/Environment.Efi.cs:L44-46].</para>
+    /// <para>When the millisecond count that <c>TickCount64</c> computes equals the last one it recorded, it adds
+    /// <c>Environment.s_stallSinceLastTickCount</c> to that count; otherwise it records the new count and resets
+    /// <c>s_stallSinceLastTickCount</c> to 0 [src/zerolib/System/Environment.Efi.cs:L51-58]. <c>Thread.Sleep</c> adds
+    /// each requested <c>delayMs</c> to the counter whatever <see cref="EFI_BOOT_SERVICES.Stall"/> returns
+    /// [src/zerolib/System/Thread.Efi.cs:L25-26], so the added amount is the sum of the delays requested since the last
+    /// reset, not measured or elapsed stall time.</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L111-125]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L111-125]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     struct EFI_TIME
     {
         /// <summary>
-        /// <c>Environment.TickCount64</c> reads this field after its <see cref="EFI_RUNTIME_SERVICES.GetTime"/> call
-        /// [src/zerolib/System/Environment.Efi.cs:L43-44].
+        /// This field supplies the year term of the day count that <c>Environment.TickCount64</c> computes
+        /// [src/zerolib/System/Environment.Efi.cs:L44].
         /// </summary>
         /// <remarks>
         /// <c>TickCount64</c> counts each year as 365 days: it multiplies the field by 365 and adds the product to its
         /// day count [src/zerolib/System/Environment.Efi.cs:L44]. The field's meaning as a member of the UEFI structure
-        /// is defined by the UEFI Specification (external, [10]) and is not verified in this run.
+        /// is defined by the UEFI Specification (external, [10]); the repository does not establish it.
         /// </remarks>
         public ushort Year;
         /// <summary>
-        /// <c>Environment.TickCount64</c> reads this field after its <see cref="EFI_RUNTIME_SERVICES.GetTime"/> call
-        /// [src/zerolib/System/Environment.Efi.cs:L43-44].
+        /// This field supplies the month term of the day count that <c>Environment.TickCount64</c> computes
+        /// [src/zerolib/System/Environment.Efi.cs:L44].
         /// </summary>
         /// <remarks>
         /// <c>TickCount64</c> counts each month as 31 days: it multiplies the field by 31 and adds the product to its
         /// day count [src/zerolib/System/Environment.Efi.cs:L44]. The field's meaning as a member of the UEFI structure
-        /// is defined by the UEFI Specification (external, [10]) and is not verified in this run.
+        /// is defined by the UEFI Specification (external, [10]); the repository does not establish it.
         /// </remarks>
         public byte Month;
         /// <summary>
-        /// <c>Environment.TickCount64</c> reads this field after its <see cref="EFI_RUNTIME_SERVICES.GetTime"/> call
-        /// [src/zerolib/System/Environment.Efi.cs:L43-44].
+        /// This field supplies the day term of the day count that <c>Environment.TickCount64</c> computes
+        /// [src/zerolib/System/Environment.Efi.cs:L44].
         /// </summary>
         /// <remarks>
         /// <c>TickCount64</c> adds the field unchanged to its day count, in days
         /// [src/zerolib/System/Environment.Efi.cs:L44]. The field's meaning as a member of the UEFI structure is
-        /// defined by the UEFI Specification (external, [10]) and is not verified in this run.
+        /// defined by the UEFI Specification (external, [10]); the repository does not establish it.
         /// </remarks>
         public byte Day;
         /// <summary>
-        /// <c>Environment.TickCount64</c> reads this field after its <see cref="EFI_RUNTIME_SERVICES.GetTime"/> call
-        /// [src/zerolib/System/Environment.Efi.cs:L43], [src/zerolib/System/Environment.Efi.cs:L45].
+        /// This field supplies the hour term of the second count that <c>Environment.TickCount64</c> computes
+        /// [src/zerolib/System/Environment.Efi.cs:L45].
         /// </summary>
         /// <remarks>
         /// <c>TickCount64</c> counts each hour as 3,600 seconds: it multiplies the field by 60 twice and adds the
         /// product to its second count [src/zerolib/System/Environment.Efi.cs:L45]. The field's meaning as a member of
-        /// the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified in this run.
+        /// the UEFI structure is defined by the UEFI Specification (external, [10]); the repository does not establish
+        /// it.
         /// </remarks>
         public byte Hour;
         /// <summary>
-        /// <c>Environment.TickCount64</c> reads this field after its <see cref="EFI_RUNTIME_SERVICES.GetTime"/> call
-        /// [src/zerolib/System/Environment.Efi.cs:L43], [src/zerolib/System/Environment.Efi.cs:L45].
+        /// This field supplies the minute term of the second count that <c>Environment.TickCount64</c> computes
+        /// [src/zerolib/System/Environment.Efi.cs:L45].
         /// </summary>
         /// <remarks>
         /// <c>TickCount64</c> counts each minute as 60 seconds: it multiplies the field by 60 and adds the product to
         /// its second count [src/zerolib/System/Environment.Efi.cs:L45]. The field's meaning as a member of the UEFI
-        /// structure is defined by the UEFI Specification (external, [10]) and is not verified in this run.
+        /// structure is defined by the UEFI Specification (external, [10]); the repository does not establish it.
         /// </remarks>
         public byte Minute;
         /// <summary>
-        /// <c>Environment.TickCount64</c> reads this field after its <see cref="EFI_RUNTIME_SERVICES.GetTime"/> call
-        /// [src/zerolib/System/Environment.Efi.cs:L43], [src/zerolib/System/Environment.Efi.cs:L45].
+        /// This field supplies the seconds term of the second count that <c>Environment.TickCount64</c> computes
+        /// [src/zerolib/System/Environment.Efi.cs:L45].
         /// </summary>
         /// <remarks>
         /// <c>TickCount64</c> adds the field unchanged to its second count, in seconds
         /// [src/zerolib/System/Environment.Efi.cs:L45]. The field's meaning as a member of the UEFI structure is
-        /// defined by the UEFI Specification (external, [10]) and is not verified in this run.
+        /// defined by the UEFI Specification (external, [10]); the repository does not establish it.
         /// </remarks>
         public byte Second;
         /// <summary>
@@ -496,26 +504,22 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e Pad1 --and --not -e 'public byte Pad1;' 5c2a614 -- src/zerolib`: no match]. Its meaning as a
-        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified in
-        /// this run.
+        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository does not
+        /// establish it.
         /// </remarks>
         public byte Pad1;
         /// <summary>
-        /// <c>Environment.TickCount64</c> reads this field after its <see cref="EFI_RUNTIME_SERVICES.GetTime"/> call
-        /// [src/zerolib/System/Environment.Efi.cs:L43], [src/zerolib/System/Environment.Efi.cs:L46].
+        /// This field supplies the subsecond term of the millisecond count that <c>Environment.TickCount64</c> computes
+        /// [src/zerolib/System/Environment.Efi.cs:L46].
         /// </summary>
         /// <remarks>
         /// <para><c>TickCount64</c> divides it by 1,000,000 with integer division and adds the quotient to its count as
         /// milliseconds [src/zerolib/System/Environment.Efi.cs:L46]. The source notes that some systems report zero
         /// here [src/zerolib/System/Environment.Efi.cs:L48-50].</para>
-        /// <para>When the computed count equals the last recorded one, <c>TickCount64</c> adds
-        /// <c>Environment.s_stallSinceLastTickCount</c>; when the count changes, it records the new count and resets
-        /// that counter to 0 [src/zerolib/System/Environment.Efi.cs:L51-58]. <c>Thread.Sleep</c> adds each requested
-        /// <c>delayMs</c> to the counter whatever <see cref="EFI_BOOT_SERVICES.Stall"/> returns
-        /// [src/zerolib/System/Thread.Efi.cs:L25-26], so the added amount is the sum of the delays requested since the
-        /// last reset, not measured or elapsed stall time.</para>
+        /// <para>The <see cref="EFI_TIME"/> remarks describe how <c>TickCount64</c> compensates with requested sleep
+        /// delays.</para>
         /// <para>The field's meaning as a member of the UEFI structure is defined by the UEFI Specification (external,
-        /// [10]) and is not verified in this run.</para>
+        /// [10]); the repository does not establish it.</para>
         /// </remarks>
         public uint Nanosecond;
         /// <summary>
@@ -525,8 +529,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e TimeZone --and --not -e 'public short TimeZone;' 5c2a614 -- src/zerolib`: no match]. Its meaning
-        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified
-        /// in this run.
+        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository
+        /// does not establish it.
         /// </remarks>
         public short TimeZone;
         /// <summary>
@@ -536,8 +540,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e Daylight --and --not -e 'public byte Daylight;' 5c2a614 -- src/zerolib`: no match]. Its meaning
-        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified
-        /// in this run.
+        /// as a member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository
+        /// does not establish it.
         /// </remarks>
         public byte Daylight;
         /// <summary>
@@ -547,8 +551,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e PAD2 --and --not -e 'public byte PAD2;' 5c2a614 -- src/zerolib`: no match]. Its meaning as a
-        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified in
-        /// this run.
+        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository does not
+        /// establish it.
         /// </remarks>
         public byte PAD2;
     }
@@ -559,14 +563,14 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Environment.Efi.cs:L43].
     /// </summary>
     /// <remarks>
-    /// <para>The type is named only in its declaration [src/zerolib/Internal/Startup.Efi.cs:L128] and in that parameter
-    /// type [src/zerolib/Internal/Startup.Efi.cs:L139]
-    /// [`git grep -n -w -e EFI_TIME_CAPABILITIES --and --not -e 'struct EFI_TIME_CAPABILITIES$' --and --not -e 'unmanaged.EFI_TIME\*, EFI_TIME_CAPABILITIES\*, ulong. GetTime;' 5c2a614 -- src`: no match],
-    /// so ZeroLib creates no instance of it. With no instance, the repository establishes no local role for its
-    /// fields, so they carry no documentation comment (R-22).</para>
+    /// <para>ZeroLib creates no instance of the type: it uses the type only as that parameter's pointee type
+    /// [src/zerolib/Internal/Startup.Efi.cs:L139]
+    /// [`git grep -n -w -e EFI_TIME_CAPABILITIES --and --not -e 'struct EFI_TIME_CAPABILITIES$' --and --not -e 'unmanaged.EFI_TIME\*, EFI_TIME_CAPABILITIES\*, ulong. GetTime;' 5c2a614 -- src`: no match].
+    /// The repository therefore establishes no local role for its fields.</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L127-133]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L127-133]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     struct EFI_TIME_CAPABILITIES
@@ -578,17 +582,17 @@ namespace Internal.Runtime.CompilerHelpers
 
     /// <summary>
     /// <c>Environment.TickCount64</c> calls <see cref="GetTime"/> through this table
-    /// [src/zerolib/System/Environment.Efi.cs:L43], and <see cref="GetTime"/> is the only member declared after its
-    /// header [src/zerolib/Internal/Startup.Efi.cs:L135-140].
+    /// [src/zerolib/System/Environment.Efi.cs:L43].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib reaches it through <see cref="EFI_SYSTEM_TABLE.RuntimeServices"/>, and every line that names that
-    /// field, other than its declaration, also names <see cref="GetTime"/> [src/zerolib/System/Environment.Efi.cs:L43]
+    /// <para>ZeroLib uses the table for no other call and reaches it through
+    /// <see cref="EFI_SYSTEM_TABLE.RuntimeServices"/> [src/zerolib/System/Environment.Efi.cs:L43]
     /// [`git grep -n -w -e RuntimeServices --and --not -e GetTime --and --not -e 'EFI_RUNTIME_SERVICES\* RuntimeServices;' 5c2a614 -- src`: no match].
     /// The header places <see cref="GetTime"/> directly after it [src/zerolib/Internal/Startup.Efi.cs:L136-140].</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L135-140]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L135-140]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_RUNTIME_SERVICES
@@ -600,8 +604,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// <remarks>
         /// ZeroLib does not read it
         /// [`git grep -n -w -e Hdr --and --not -e 'readonly EFI_TABLE_HEADER Hdr;' 5c2a614 -- src/zerolib`: no match]. Its meaning as a
-        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]) and is not verified in
-        /// this run.
+        /// member of the UEFI structure is defined by the UEFI Specification (external, [10]); the repository does not
+        /// establish it.
         /// </remarks>
         public readonly EFI_TABLE_HEADER Hdr;
         /// <summary>
@@ -612,27 +616,27 @@ namespace Internal.Runtime.CompilerHelpers
         /// <c>TickCount64</c> passes the address of a local <see cref="EFI_TIME"/> and null for the
         /// <see cref="EFI_TIME_CAPABILITIES"/> argument, ignores the returned status and reads the fields whatever the
         /// call returns [src/zerolib/System/Environment.Efi.cs:L42-46]. The meaning of the status and of the time the
-        /// service reports is defined by the UEFI Specification (external, [10]) and is not verified in this run.
+        /// service reports is defined by the UEFI Specification (external, [10]); the repository does not establish it.
         /// </remarks>
         public readonly delegate* unmanaged<EFI_TIME*, EFI_TIME_CAPABILITIES*, ulong> GetTime;
     }
 
     /// <summary>
-    /// The private <c>AllocObject</c> calls <see cref="AllocatePool"/> and <c>Thread.Sleep</c> calls
-    /// <see cref="Stall"/> through this table [src/zerolib/Internal/Stubs.cs:L149],
-    /// [src/zerolib/System/Thread.Efi.cs:L25]. Those two are its only non-private members
-    /// [src/zerolib/Internal/Startup.Efi.cs:L142-175].
+    /// ZeroLib allocates memory and waits through this table: the private <c>AllocObject</c> calls
+    /// <see cref="AllocatePool"/>, and <c>Thread.Sleep</c> calls <see cref="Stall"/>
+    /// [src/zerolib/Internal/Stubs.cs:L149], [src/zerolib/System/Thread.Efi.cs:L25].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib reaches it through <see cref="EFI_SYSTEM_TABLE.BootServices"/>, and every line that names that
-    /// field, other than its declaration, also names <see cref="AllocatePool"/> or <see cref="Stall"/>
-    /// [src/zerolib/Internal/Stubs.cs:L149], [src/zerolib/System/Thread.Efi.cs:L25]
+    /// <para>ZeroLib uses the table for no other calls and reaches it through
+    /// <see cref="EFI_SYSTEM_TABLE.BootServices"/> [src/zerolib/Internal/Stubs.cs:L149],
+    /// [src/zerolib/System/Thread.Efi.cs:L25]
     /// [`git grep -n -w -e BootServices --and --not -e AllocatePool --and --not -e Stall --and --not -e 'EFI_BOOT_SERVICES\* BootServices;' 5c2a614 -- src`: no match].
     /// The private header and pads place <see cref="AllocatePool"/> sixth and <see cref="Stall"/> twenty-ninth among
     /// the pointer-sized entries after the header [src/zerolib/Internal/Startup.Efi.cs:L143-175].</para>
     /// <para>Sequential layout fixes a local declaration order of the fields
-    /// [src/zerolib/Internal/Startup.Efi.cs:L142-175]; it is not verified against a foreign ABI. The correspondence to
-    /// the UEFI type of the same name is external (UEFI Specification, [10]) and is not verified in this run.</para>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L142-175]; the repository does not establish that this order matches the
+    /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
+    /// [10]).</para>
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_BOOT_SERVICES
@@ -652,8 +656,8 @@ namespace Internal.Runtime.CompilerHelpers
         /// A non-zero status sets the result to null, and <c>AllocObject</c> then calls
         /// <c>Environment.FailFast(null)</c> [src/zerolib/Internal/Stubs.cs:L149-150],
         /// [src/zerolib/Internal/Stubs.cs:L155-156]. Nothing allocated is ever freed [src/zerolib/README.md:L6]. The
-        /// meaning of pool type 2 and of the status is defined by the UEFI Specification (external, [10]) and is not
-        /// verified in this run.
+        /// meaning of pool type 2 and of the status is defined by the UEFI Specification (external, [10]); the
+        /// repository does not establish it.
         /// </remarks>
         public readonly delegate* unmanaged<int, nint, void**, ulong> AllocatePool;
         private readonly void* pad6;
@@ -684,16 +688,12 @@ namespace Internal.Runtime.CompilerHelpers
         /// </summary>
         /// <remarks>
         /// <para>The factor 1000 suggests a microsecond argument; that unit is the UEFI meaning of the service
-        /// (external, [10]) and is not verified in this run. <c>Thread.Sleep</c> ignores the returned status and does
-        /// not check <c>delayMs</c>, so a negative delay, or one whose product with 1000 exceeds the <c>uint</c> range,
-        /// is not rejected [src/zerolib/System/Thread.Efi.cs:L23-25].</para>
+        /// (external, [10]), which the repository does not establish. <c>Thread.Sleep</c> ignores the returned status
+        /// and does not check <c>delayMs</c>, so a negative delay, or one whose product with 1000 exceeds the
+        /// <c>uint</c> range, is not rejected [src/zerolib/System/Thread.Efi.cs:L23-25].</para>
         /// <para>Whatever the call returns, <c>Thread.Sleep</c> then adds the requested <c>delayMs</c> to
-        /// <c>Environment.s_stallSinceLastTickCount</c> [src/zerolib/System/Thread.Efi.cs:L26].
-        /// <c>Environment.TickCount64</c> adds that counter when its computed count equals the last recorded one, and
-        /// records the new count and resets the counter to 0 when the count changes
-        /// [src/zerolib/System/Environment.Efi.cs:L51-58]. The counter therefore holds the sum of the delays requested
-        /// since the last reset, not measured or elapsed stall time [src/zerolib/System/Thread.Efi.cs:L26],
-        /// [src/zerolib/System/Environment.Efi.cs:L51-58].</para>
+        /// <c>Environment.s_stallSinceLastTickCount</c> [src/zerolib/System/Thread.Efi.cs:L26]. The
+        /// <see cref="EFI_TIME"/> remarks describe how <c>Environment.TickCount64</c> uses that counter.</para>
         /// </remarks>
         public readonly delegate* unmanaged<uint, ulong> Stall;
     }

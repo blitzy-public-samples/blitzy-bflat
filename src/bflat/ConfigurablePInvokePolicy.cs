@@ -16,16 +16,12 @@ namespace ILCompiler
     /// [src/bflat/ConfigurablePInvokePolicy.cs:L142-171].
     /// </summary>
     /// <remarks>
-    /// When <c>build</c> reaches its P/Invoke setup [src/bflat/BuildCommand.cs:L488-508], it constructs one policy
-    /// [src/bflat/BuildCommand.cs:L508]; an invocation that throws or returns before that point, for example in
-    /// target selection [src/bflat/BuildCommand.cs:L170-205], on failed C# emission
-    /// [src/bflat/BuildCommand.cs:L259-271] or on a missing library directory [src/bflat/BuildCommand.cs:L390-394],
-    /// constructs none. Its inline entries are the <c>-i</c> values [src/bflat/BuildCommand.cs:L59-62],
-    /// [src/bflat/BuildCommand.cs:L489] plus per-OS defaults: four for the Windows target OS, which also gets the
-    /// list file <c>WindowsAPIs.txt</c> at the layout root [src/bflat/BuildCommand.cs:L354],
-    /// [src/bflat/BuildCommand.cs:L490-497]; six for Linux [src/bflat/BuildCommand.cs:L498-506]; none for UEFI
-    /// [src/bflat/BuildCommand.cs:L488-506]. The instance is passed to the interop stub manager
-    /// [src/bflat/BuildCommand.cs:L620], [src/bflat/BuildCommand.cs:L666].
+    /// <c>build</c> constructs one policy [src/bflat/BuildCommand.cs:L508] whose inline entries are the <c>-i</c>
+    /// values [src/bflat/BuildCommand.cs:L59-62], [src/bflat/BuildCommand.cs:L489] plus per-OS default entries
+    /// [src/bflat/BuildCommand.cs:L490-506]. The Windows target OS also gets the list file <c>WindowsAPIs.txt</c> at
+    /// the layout root [src/bflat/BuildCommand.cs:L354], [src/bflat/BuildCommand.cs:L490-497], and the UEFI target OS
+    /// gets no default entry or list file [src/bflat/BuildCommand.cs:L488-506]. The instance is passed to the interop
+    /// stub manager [src/bflat/BuildCommand.cs:L620], [src/bflat/BuildCommand.cs:L666].
     /// Assumption: the compiler binds a call that this policy reports as direct at link time and leaves every other
     /// P/Invoke to lazy resolution at run time (reason: the interop stub managers that consume the policy are
     /// ILCompiler code outside this repository). Library names match case-insensitively when the target's
@@ -39,10 +35,7 @@ namespace ILCompiler
     /// [src/bflat/BuildCommand.cs:L339-343]. Assumption: <c>typeSystemContext.Target</c> is the target details given
     /// at construction, and their <c>IsWindows</c> is true for the type-system Windows OS (reason: TargetDetails and
     /// the type-system context are ILCompiler code outside this repository). UEFI builds therefore get the Windows
-    /// matching and name variations, but neither the Windows default entries nor <c>WindowsAPIs.txt</c>
-    /// [src/bflat/BuildCommand.cs:L490-497]. This file carries the .NET Foundation MIT license header
-    /// [src/bflat/ConfigurablePInvokePolicy.cs:L1-2], not bflat's AGPL header, for example
-    /// [src/bflat/Program.cs:L1-15].
+    /// matching and name variations without the Windows setup inputs above.
     /// </remarks>
     class ConfigurablePInvokePolicy : PInvokeILEmitterConfiguration
     {
@@ -53,14 +46,11 @@ namespace ILCompiler
         /// Builds the table of directly bound libraries and entry points from entry-list files and inline entries
         /// [src/bflat/ConfigurablePInvokePolicy.cs:L19-40].
         /// </summary>
-        /// <param name="target">The type-system target details [src/bflat/ConfigurablePInvokePolicy.cs:L19]. When
-        /// their <c>IsWindows</c> is true, library names compare case-insensitively
-        /// [src/bflat/ConfigurablePInvokePolicy.cs:L21] and <see cref="GenerateDirectCall"/> applies the Windows name
-        /// variations [src/bflat/ConfigurablePInvokePolicy.cs:L39], [src/bflat/ConfigurablePInvokePolicy.cs:L85-91],
-        /// [src/bflat/ConfigurablePInvokePolicy.cs:L110-135]. <c>build</c> passes the target of a type-system context
-        /// created for the type-system Windows OS on both Windows and UEFI builds [src/bflat/BuildCommand.cs:L302-306],
-        /// [src/bflat/BuildCommand.cs:L339-343], [src/bflat/BuildCommand.cs:L508], so under the assumption stated on
-        /// the type both get these Windows rules.</param>
+        /// <param name="target">The type-system target details, whose <c>IsWindows</c> selects the Windows rules
+        /// described on the type: case-insensitive library names [src/bflat/ConfigurablePInvokePolicy.cs:L21] and
+        /// the Windows name variations of <see cref="GenerateDirectCall"/>
+        /// [src/bflat/ConfigurablePInvokePolicy.cs:L39], [src/bflat/ConfigurablePInvokePolicy.cs:L85-91],
+        /// [src/bflat/ConfigurablePInvokePolicy.cs:L110-135].</param>
         /// <param name="directPInvokes">Inline entries, each <c>library</c> or <c>library!entry</c>
         /// [src/bflat/ConfigurablePInvokePolicy.cs:L34-37], [src/bflat/ConfigurablePInvokePolicy.cs:L54-77].</param>
         /// <param name="directPInvokeLists">Paths of text files that hold one such entry per line
@@ -208,14 +198,8 @@ namespace ILCompiler
         /// Reports whether <paramref name="method"/> binds directly to a native symbol and, if so, which symbol
         /// [src/bflat/ConfigurablePInvokePolicy.cs:L142-171].
         /// </summary>
-        /// <param name="method">The P/Invoke method whose names are looked up: variations of its metadata module name
-        /// in the table [src/bflat/ConfigurablePInvokePolicy.cs:L146-148], and, for a matched library whose entry
-        /// points are not all direct [src/bflat/ConfigurablePInvokePolicy.cs:L152-156], candidates of its entry-point
-        /// name (the metadata name, else the method name [src/bflat/ConfigurablePInvokePolicy.cs:L150]) among the
-        /// entry points listed for that library [src/bflat/ConfigurablePInvokePolicy.cs:L158-160]. Its metadata flags
-        /// are not matched: <c>ExactSpelling</c> and <c>CharSet</c> only select, when the target's <c>IsWindows</c> is
-        /// true, which entry-point name candidates are generated and in what order
-        /// [src/bflat/ConfigurablePInvokePolicy.cs:L108-139], [src/bflat/ConfigurablePInvokePolicy.cs:L158].</param>
+        /// <param name="method">The P/Invoke method whose module and entry-point names are looked up
+        /// [src/bflat/ConfigurablePInvokePolicy.cs:L144-150].</param>
         /// <param name="externName">When the method returns <c>true</c>, the native symbol to bind
         /// [src/bflat/ConfigurablePInvokePolicy.cs:L154], [src/bflat/ConfigurablePInvokePolicy.cs:L162]; otherwise
         /// <c>null</c> [src/bflat/ConfigurablePInvokePolicy.cs:L169].</param>
@@ -226,10 +210,8 @@ namespace ILCompiler
         /// <remarks>
         /// Variations of the metadata module name are tried in order, and a registered variation that lists none of
         /// the entry-point variations falls through to the next [src/bflat/ConfigurablePInvokePolicy.cs:L146-167]: the
-        /// name itself [src/bflat/ConfigurablePInvokePolicy.cs:L83]; when the target's <c>IsWindows</c> is true, which
-        /// for <c>build</c> includes UEFI under the assumption stated on the type, only the name with its trailing
-        /// <c>.dll</c> removed, if it ends in <c>.dll</c> in any letter case, so a name without that suffix yields
-        /// only the name itself [src/bflat/ConfigurablePInvokePolicy.cs:L83],
+        /// name itself [src/bflat/ConfigurablePInvokePolicy.cs:L83]; when the target's <c>IsWindows</c> is true,
+        /// only the name with its trailing <c>.dll</c> removed, if it ends in <c>.dll</c> in any letter case
         /// [src/bflat/ConfigurablePInvokePolicy.cs:L85-91]; only when <c>IsWindows</c> is false, the name without its
         /// <c>.so</c> suffix (<c>.dylib</c> on Apple targets), without its <c>lib</c> prefix, and without both, each
         /// when the part it removes is present [src/bflat/ConfigurablePInvokePolicy.cs:L92-105]. The entry-point name

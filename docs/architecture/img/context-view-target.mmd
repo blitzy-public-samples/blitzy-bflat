@@ -10,8 +10,7 @@ config:
     useMaxWidth: false
     wrappingWidth: 300
 ---
-%% context-view-target: Proposal (target architecture at a glance)
-%% The config above is render configuration only, not diagram content: useMaxWidth false keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility; the ELK layout with unmerged edges routes every edge to its own endpoints without passing behind another box; the 15px font with a 300px wrapping width keeps every label, including "conditional artifact read, R-35", from being split at a hyphen
+%% The config above is render configuration only: natural width keeps the text legible under the fixed render recipe, which sets no width; the ELK layout with unmerged edges keeps the upstream edges on separate routes; the font size and wrapping width keep risk identifiers such as R-35 whole.
 flowchart LR
     subgraph Callers["Approved NYPA callers (Proposal)"]
         C1["Build client<br/>network path to be defined"]

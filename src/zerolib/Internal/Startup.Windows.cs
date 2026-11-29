@@ -45,29 +45,28 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Parses the process command line from <c>GetCommandLineW</c> and returns its arguments after the first as a
-        /// new string array [src/zerolib/Internal/Startup.Windows.cs:L32-50].
+        /// Supplies the command-line arguments from the process command line rather than from the values passed to
+        /// <see cref="InitializeCommandLineArgsW"/> [src/zerolib/Internal/Startup.Windows.cs:L27-35].
         /// </summary>
-        /// <returns>A new array holding, in order, every argument that
-        /// <c>CommandLineToArgvW(GetCommandLineW(), &amp;argc)</c> returns except the first (index 0)
-        /// [src/zerolib/Internal/Startup.Windows.cs:L34-49].
-        /// Each element is created with the <c>String(char*)</c> constructor, which ZeroLib declares <c>extern</c> beside a
-        /// private <c>Ctor(char*)</c> that copies the characters before the first zero character
-        /// [src/zerolib/System/String.cs:L40-51].</returns>
+        /// <returns>A new array holding, in order, one string for each argument that <c>CommandLineToArgvW</c> returns
+        /// except the first (index 0) [src/zerolib/Internal/Startup.Windows.cs:L35-49].</returns>
         /// <remarks>
-        /// <para>The <c>argc</c> and <c>argv</c> passed to <see cref="InitializeCommandLineArgsW"/> are not used; the count
-        /// comes from the out parameter of <c>CommandLineToArgvW</c> [src/zerolib/Internal/Startup.Windows.cs:L34-35]. For
-        /// Windows targets bflat binds <c>shell32!CommandLineToArgvW</c> directly, noting that ZeroLib uses it
-        /// [src/bflat/BuildCommand.cs:L490-497]. How <c>CommandLineToArgvW</c> splits the command line is Win32 behaviour and
-        /// is not verified in this run.</para>
+        /// <para>The method passes <c>GetCommandLineW()</c> to <c>CommandLineToArgvW</c>, whose external Win32 contract
+        /// defines how the command line is split into arguments, and takes the argument count from that function's out
+        /// parameter [src/zerolib/Internal/Startup.Windows.cs:L34-35]. For Windows targets bflat binds
+        /// <c>shell32!CommandLineToArgvW</c> directly, noting that ZeroLib uses it [src/bflat/BuildCommand.cs:L490-497].</para>
         /// <para>Neither the returned pointer nor the count is checked, and the array length is <c>argc - 1</c>, so the
         /// method relies on a non-null result and a count of at least 1; with a count of 0 the requested length is negative
-        /// [src/zerolib/Internal/Startup.Windows.cs:L35-46]. The buffer that <c>CommandLineToArgvW</c> returns is never
-        /// released [src/zerolib/Internal/Startup.Windows.cs:L35-50].</para>
-        /// <para>Each successful call parses the command line again and creates a new array and one string for each
-        /// argument it copies, if any: with a count of 1 it creates an empty array and no string
-        /// [src/zerolib/Internal/Startup.Windows.cs:L35-47]. None of them is freed:
-        /// "We don't have a GC. This is all memory leaks." [src/zerolib/README.md:L6].</para>
+        /// [src/zerolib/Internal/Startup.Windows.cs:L35-46].</para>
+        /// <para>Each successful call parses the command line again and allocates a new array and one string per copied
+        /// argument [src/zerolib/Internal/Startup.Windows.cs:L35-47]. None of them is freed, because ZeroLib has no garbage
+        /// collector [src/zerolib/README.md:L6], and the buffer that <c>CommandLineToArgvW</c> returns is never released
+        /// [src/zerolib/Internal/Startup.Windows.cs:L35-50],
+        /// [`git grep -n -i -E "LocalFree|free\(" 5c2a614 -- src/zerolib`: no match].</para>
+        /// <para>Each element is created with <c>new string(char*)</c> [src/zerolib/Internal/Startup.Windows.cs:L46], that
+        /// is, with the <c>extern</c> constructor <c>String(char*)</c>, which ZeroLib declares beside a private
+        /// <c>Ctor(char*)</c> that copies the characters before the first zero character
+        /// [src/zerolib/System/String.cs:L40-51].</para>
         /// <para>Assumption: the compiler routes the <c>String(char*)</c> constructor to <c>Ctor(char*)</c>, and
         /// compiler-generated startup code calls this method and passes the returned array to the program's <c>Main</c>
         /// (reason: the constructor is an <c>InternalCall</c> with no body

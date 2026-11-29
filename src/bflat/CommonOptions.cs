@@ -95,15 +95,11 @@ internal static class CommonOptions
     /// </summary>
     /// <remarks>
     /// Its file name without extension becomes the compiled module name [src/bflat/BuildCommand.cs:L209-222],
-    /// [src/bflat/ILBuildCommand.cs:L73-80]. A given path is used as written, with no suffix added, for the linked
-    /// <c>build</c> output [src/bflat/BuildCommand.cs:L274] and for the <c>build-il</c> output
-    /// [src/bflat/ILBuildCommand.cs:L89-97]. <c>build</c> derives its object and exports file paths from it by changing
-    /// the extension, so intermediates are placed beside the output [src/bflat/BuildCommand.cs:L764],
-    /// [src/bflat/BuildCommand.cs:L773]. With <c>build -c</c> no linked file is written: the object file is the given
-    /// path with its extension, if any, replaced by <c>.obj</c> for Windows and UEFI targets or <c>.o</c> otherwise
-    /// [src/bflat/BuildCommand.cs:L764], and the handler returns before linking [src/bflat/BuildCommand.cs:L794-797].
-    /// Without the option the path starts from <see cref="GetOutputFileNameWithoutSuffix"/>
-    /// [src/bflat/BuildCommand.cs:L209-212], [src/bflat/ILBuildCommand.cs:L73-76].
+    /// [src/bflat/ILBuildCommand.cs:L73-80]. Both verbs use a given path as written, with no suffix added
+    /// [src/bflat/BuildCommand.cs:L274], [src/bflat/ILBuildCommand.cs:L89-97], and <c>build</c> places its object and
+    /// exports files beside it [src/bflat/BuildCommand.cs:L764], [src/bflat/BuildCommand.cs:L773]. Without the option
+    /// the path starts from <see cref="GetOutputFileNameWithoutSuffix"/> [src/bflat/BuildCommand.cs:L209-212],
+    /// [src/bflat/ILBuildCommand.cs:L73-76].
     /// </remarks>
     public static Option<string> OutputOption =
         new Option<string>(new string[] { "-o", "--out" },
@@ -147,13 +143,12 @@ internal static class CommonOptions
     /// </summary>
     /// <remarks>
     /// When the option is absent the value is 0, which names no member [src/bflat/CommonOptions.cs:L144-149], and two
-    /// separate inferences replace it. Roslyn's output kind, in both verbs, comes from a syntax check: a method named
-    /// <c>Main</c> whose syntax contains a <c>static</c> keyword and that declares at most one parameter, or any
-    /// top-level statement, makes a console application, and anything else a library
-    /// [src/bflat/ILBuildCommand.cs:L176-182], [src/bflat/ILBuildCommand.cs:L212-239]. <c>build</c> then queries the
-    /// compilation's semantic entry point and treats the output as a shared library when there is none and as an
-    /// executable otherwise [src/bflat/BuildCommand.cs:L237-248]; <c>build-il</c> uses the same query only to choose
-    /// its default <c>.dll</c> or <c>.exe</c> suffix [src/bflat/ILBuildCommand.cs:L89-97].
+    /// separate inferences replace it. Roslyn's output kind, in both verbs, comes from a syntax check of the sources
+    /// that <see cref="ILBuildCommand"/> describes [src/bflat/ILBuildCommand.cs:L176-182],
+    /// [src/bflat/ILBuildCommand.cs:L212-239]. <c>build</c> then uses the compilation's semantic entry point to choose
+    /// between a shared library and an executable, as <see cref="BuildCommand.Handle"/> states
+    /// [src/bflat/BuildCommand.cs:L237-248]; <c>build-il</c> consults it only for a default output name, as
+    /// <see cref="ILBuildCommand.Handle"/> states [src/bflat/ILBuildCommand.cs:L89-97].
     /// </remarks>
     public static Option<BuildTargetType> TargetOption =
         new Option<BuildTargetType>("--target",
@@ -174,10 +169,8 @@ internal static class CommonOptions
     /// [src/bflat/BuildCommand.cs:L250-252], [src/bflat/ILBuildCommand.cs:L86-88].
     /// </summary>
     /// <remarks>
-    /// Both verbs then emit without debug information [src/bflat/BuildCommand.cs:L250-252],
-    /// [src/bflat/ILBuildCommand.cs:L86-88]. <c>build</c> also generates native code without debug information and
-    /// omits <c>/debug</c> from Windows and UEFI links [src/bflat/BuildCommand.cs:L669-670],
-    /// [src/bflat/BuildCommand.cs:L862-863].
+    /// <c>build</c> also generates native code without debug information and omits <c>/debug</c> from Windows and UEFI
+    /// links [src/bflat/BuildCommand.cs:L669-670], [src/bflat/BuildCommand.cs:L862-863].
     /// </remarks>
     public static Option<bool> NoDebugInfoOption = new Option<bool>("--no-debug-info", "Disable generation of debug information");
 
@@ -197,22 +190,17 @@ internal static class CommonOptions
     /// Computes the default output path stem, without a suffix, for a verb invoked without <c>-o</c>
     /// [src/bflat/CommonOptions.cs:L76-87].
     /// </summary>
-    /// <param name="inputFileNames">The input files exactly as specified on the command line, possibly empty
-    /// [src/bflat/BuildCommand.cs:L165], [src/bflat/BuildCommand.cs:L212], [src/bflat/ILBuildCommand.cs:L64],
-    /// [src/bflat/ILBuildCommand.cs:L76].</param>
-    /// <returns>A full path in the current directory [src/bflat/CommonOptions.cs:L84] whose last component is the
-    /// first input's file name without its extension [src/bflat/CommonOptions.cs:L82], or the current directory's name
-    /// when no input is specified [src/bflat/CommonOptions.cs:L79-80].</returns>
+    /// <param name="inputFileNames">The input files as specified on the command line, possibly empty.</param>
+    /// <returns>A full path in the current directory whose last component is the first input's file name without its
+    /// extension, or the current directory's name when the list is empty [src/bflat/CommonOptions.cs:L79-84].</returns>
     /// <remarks>
     /// Both verbs pass the specified list, not the expanded default list [src/bflat/BuildCommand.cs:L212],
-    /// [src/bflat/ILBuildCommand.cs:L76]. The first input's directory is discarded, so the default output is always in
-    /// the current directory [src/bflat/CommonOptions.cs:L82-84]. Whether a suffix follows depends on the verb and
-    /// target: <c>build</c> appends <c>.exe</c> for a Windows executable and <c>.dll</c> for a Windows shared library,
-    /// <c>.efi</c> for UEFI, and <c>.so</c> with a <c>lib</c> prefix for a Linux shared library, while a Linux
-    /// executable gets no suffix [src/bflat/BuildCommand.cs:L274-300]; <c>build-il</c> appends <c>.dll</c> or
-    /// <c>.exe</c> [src/bflat/ILBuildCommand.cs:L89-97]. With no input the name is taken from the current directory
-    /// [src/bflat/CommonOptions.cs:L79-80]. Assumption: at a file-system root the current directory has no name
-    /// component, so the stem is the root path itself (reason: .NET path behaviour, outside the repository).
+    /// [src/bflat/ILBuildCommand.cs:L76]. The first input's directory part is discarded
+    /// [src/bflat/CommonOptions.cs:L82-84]. Each verb completes the file name for its target, as
+    /// <see cref="BuildCommand.Handle"/> and <see cref="ILBuildCommand.Handle"/> state
+    /// [src/bflat/BuildCommand.cs:L274-300], [src/bflat/ILBuildCommand.cs:L89-97]. Assumption: with no input and a
+    /// file-system root as the current directory, the root has no name component, so the stem is the root path itself
+    /// (reason: .NET path behaviour, outside the repository).
     /// </remarks>
     public static string GetOutputFileNameWithoutSuffix(string[] inputFileNames)
     {
@@ -378,13 +366,8 @@ public enum BuildTargetType
     /// assembly [src/bflat/ILBuildCommand.cs:L178].
     /// </summary>
     /// <remarks>
-    /// The exports file is written beside the output before the <c>-c</c> check [src/bflat/BuildCommand.cs:L770-782],
-    /// so <c>-c</c> keeps it and returns before linking [src/bflat/BuildCommand.cs:L794-797]. When <c>build</c> links,
-    /// a Windows target links a DLL with <c>/dll</c> and the generated <c>.def</c> exports file
-    /// [src/bflat/BuildCommand.cs:L853-859], and a Linux target links with <c>-shared</c> and the generated version
-    /// script [src/bflat/BuildCommand.cs:L960-969]. A UEFI target takes the EFI branch instead, with
-    /// <c>/subsystem:EFI_APPLICATION</c> and <c>/entry:EfiMain</c> [src/bflat/BuildCommand.cs:L832-841], so neither
-    /// <c>/dll</c> nor the exports file reaches its link [src/bflat/BuildCommand.cs:L839-859].
+    /// A UEFI target is linked as an EFI application instead, so the generated exports file does not reach its link
+    /// [src/bflat/BuildCommand.cs:L832-859].
     /// </remarks>
     Shared,
 }

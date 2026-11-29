@@ -16,22 +16,36 @@ using CommandLineException = System.Exception;
 namespace System.CommandLine
 {
     /// <summary>
-    /// Parses target-architecture names and configures instruction-set support for compilation [src/bflat/InstructionSetHelpers.cs:L20-315].
+    /// Parses target-architecture names and configures instruction-set support for compilation
+    /// [src/bflat/InstructionSetHelpers.cs:L20-315].
     /// </summary>
     /// <remarks>
-    /// The file carries the .NET Foundation MIT license header [src/bflat/InstructionSetHelpers.cs:L1-2]. Assumption: these helpers derive from the upstream .NET compiler's command-line helpers (reason: the license header [src/bflat/InstructionSetHelpers.cs:L1-2] and the <c>System.CommandLine</c> namespace [src/bflat/InstructionSetHelpers.cs:L16] point to that origin, but they establish the licensor and the naming only, not the derivation). In this file <c>CommandLineException</c> is an alias of <see cref="System.Exception"/>, so the errors raised under that name are plain <see cref="System.Exception"/> instances [src/bflat/InstructionSetHelpers.cs:L14]. When the <c>build</c> verb reaches instruction-set configuration, which follows a successful C# emit [src/bflat/BuildCommand.cs:L254-271], it calls <see cref="ConfigureInstructionSetSupport"/> once [src/bflat/BuildCommand.cs:L308-311]. An earlier exit ends the invocation without that call, for example an exception during host or target selection [src/bflat/BuildCommand.cs:L170-205]; an exception from compilation creation, such as an unrecognised <c>--langversion</c> value [src/bflat/CommonOptions.cs:L72-74], which <c>build</c> passes to the public <c>ILBuildCommand.CreateCompilation</c> [src/bflat/BuildCommand.cs:L225-234], which forwards it to the private overload [src/bflat/ILBuildCommand.cs:L159-163], which throws when the language version does not parse [src/bflat/ILBuildCommand.cs:L193-196]; or the return of 1 after a failed emit [src/bflat/BuildCommand.cs:L259-271].
+    /// In this file <c>CommandLineException</c> is an alias of <see cref="System.Exception"/>, so errors raised under
+    /// that name are plain <see cref="System.Exception"/> instances [src/bflat/InstructionSetHelpers.cs:L14].
+    /// Assumption: the helpers derive from the upstream .NET compiler's command-line helpers (reason: the file carries
+    /// the .NET Foundation MIT header [src/bflat/InstructionSetHelpers.cs:L1-2]; the repository does not record the
+    /// derivation).
     /// </remarks>
     internal static partial class Helpers
     {
         /// <summary>
-        /// Maps an architecture name, or the architecture of the current process, to a <see cref="TargetArchitecture"/> [src/bflat/InstructionSetHelpers.cs:L20-46].
+        /// Maps an architecture name, or the architecture of the current process, to a <see cref="TargetArchitecture"/>
+        /// [src/bflat/InstructionSetHelpers.cs:L20-46].
         /// </summary>
-        /// <param name="token">An architecture name, matched case-insensitively: <c>x86</c>, <c>x64</c>, <c>arm</c> or <c>armel</c>, <c>arm64</c>, or <c>loongarch64</c> [src/bflat/InstructionSetHelpers.cs:L36-44]. Null or empty selects the architecture of the current process [src/bflat/InstructionSetHelpers.cs:L22-32].</param>
-        /// <returns>The matching <see cref="TargetArchitecture"/>: X86, X64, ARM, ARM64 or LoongArch64 [src/bflat/InstructionSetHelpers.cs:L24-30], [src/bflat/InstructionSetHelpers.cs:L36-42].</returns>
-        /// <exception cref="System.NotImplementedException"><paramref name="token"/> is null or empty and the process architecture is none of X86, X64, Arm, Arm64 and LoongArch64 [src/bflat/InstructionSetHelpers.cs:L26-31].</exception>
-        /// <exception cref="System.Exception"><paramref name="token"/> is neither null nor empty and names none of the accepted architectures [src/bflat/InstructionSetHelpers.cs:L36-43].</exception>
+        /// <param name="token">An architecture name, matched case-insensitively: <c>x86</c>, <c>x64</c>, <c>arm</c> or
+        /// <c>armel</c>, <c>arm64</c>, or <c>loongarch64</c> [src/bflat/InstructionSetHelpers.cs:L36-44]. Null or empty
+        /// selects the architecture of the current process [src/bflat/InstructionSetHelpers.cs:L22-32].</param>
+        /// <returns>The matching <see cref="TargetArchitecture"/>: X86, X64, ARM, ARM64 or LoongArch64
+        /// [src/bflat/InstructionSetHelpers.cs:L24-30], [src/bflat/InstructionSetHelpers.cs:L36-42].</returns>
+        /// <exception cref="System.NotImplementedException"><paramref name="token"/> is null or empty and the process
+        /// architecture is none of X86, X64, Arm, Arm64 and LoongArch64
+        /// [src/bflat/InstructionSetHelpers.cs:L26-31].</exception>
+        /// <exception cref="System.Exception"><paramref name="token"/> is neither null nor empty and names none of the
+        /// accepted architectures [src/bflat/InstructionSetHelpers.cs:L36-43].</exception>
         /// <remarks>
-        /// <c>build</c> parses <c>--arch</c> itself [src/bflat/BuildCommand.cs:L184-194]. <see cref="ConfigureInstructionSetSupport"/> calls this method with <c>null</c> to compare the process architecture with the target architecture for <c>native</c> [src/bflat/InstructionSetHelpers.cs:L78-85].
+        /// <c>build</c> parses <c>--arch</c> itself [src/bflat/BuildCommand.cs:L184-194].
+        /// <see cref="ConfigureInstructionSetSupport"/> calls this method with <c>null</c> to compare the process
+        /// architecture with the target architecture for <c>native</c> [src/bflat/InstructionSetHelpers.cs:L78-85].
         /// </remarks>
         public static TargetArchitecture GetTargetArchitecture(string token)
         {
@@ -62,26 +76,79 @@ namespace System.CommandLine
         }
 
         /// <summary>
-        /// Computes the supported, unsupported and optimistic instruction sets for <paramref name="targetArchitecture"/> from an instruction-set specification [src/bflat/InstructionSetHelpers.cs:L201-203], [src/bflat/InstructionSetHelpers.cs:L274-277].
+        /// Computes the supported, unsupported and optimistic instruction sets for
+        /// <paramref name="targetArchitecture"/> from an instruction-set specification
+        /// [src/bflat/InstructionSetHelpers.cs:L201-203], [src/bflat/InstructionSetHelpers.cs:L274-277].
         /// </summary>
-        /// <param name="instructionSet">The instruction-set specification; <c>build</c> passes the <c>-m</c> value [src/bflat/BuildCommand.cs:L76-79], [src/bflat/BuildCommand.cs:L308-309]. Exactly <c>native</c> selects the instruction sets of the host CPU [src/bflat/InstructionSetHelpers.cs:L78-96]. Any other non-null value is a comma-separated list whose entries are trimmed, read as additions unless prefixed with <c>-</c> (remove), with <c>+</c> (add) optional, and applied in order [src/bflat/InstructionSetHelpers.cs:L147-185]; an empty string, or an entry that is empty or only whitespace, such as the middle entry of <c>a,,b</c>, raises the <paramref name="mustNotBeMessage"/> error before any entry is applied [src/bflat/InstructionSetHelpers.cs:L150-170]. <c>null</c> means no explicit list: the supported set is computed from the baseline alone [src/bflat/InstructionSetHelpers.cs:L147], [src/bflat/InstructionSetHelpers.cs:L201], and optimistic expansion stays enabled unless <paramref name="optimizingForSize"/> is <c>true</c> [src/bflat/InstructionSetHelpers.cs:L74], [src/bflat/InstructionSetHelpers.cs:L213-271].</param>
-        /// <param name="maxVectorTBitWidth">Maximum <c>Vector&lt;T&gt;</c> width in bits that the method passes to the instruction-set builder; the supported set is always computed with the value passed [src/bflat/InstructionSetHelpers.cs:L201], and <c>build</c> passes 0 [src/bflat/BuildCommand.cs:L309]. The optimistic set is computed with the same value [src/bflat/InstructionSetHelpers.cs:L274], except when optimistic expansion on x86 or x64 finds AVX without AVX2 in the supported set: that branch sets 128 bits for the optimistic calculation whatever value was passed [src/bflat/InstructionSetHelpers.cs:L213], [src/bflat/InstructionSetHelpers.cs:L230-245].</param>
-        /// <param name="isVectorTOptimistic">When <c>true</c>, the supported set is computed with the builder's <c>skipAddingVectorT</c> argument set, which the source comment describes as keeping <c>Vector&lt;T&gt;</c> to the optimistic set only [src/bflat/InstructionSetHelpers.cs:L188-201]; the optimistic set is always computed without that skip [src/bflat/InstructionSetHelpers.cs:L273-274]. <c>build</c> passes <c>false</c> [src/bflat/BuildCommand.cs:L309].</param>
-        /// <param name="targetArchitecture">The architecture to compile for. It selects the baseline [src/bflat/InstructionSetHelpers.cs:L53-69] and the optimistic candidates [src/bflat/InstructionSetHelpers.cs:L213-271], and for <c>native</c> it must equal the process architecture [src/bflat/InstructionSetHelpers.cs:L83-85].</param>
-        /// <param name="targetOS">The type-system target OS. On ARM64, <c>OSX</c> selects the <c>apple-m1</c> baseline and every other value <c>neon</c> [src/bflat/InstructionSetHelpers.cs:L58-68]; <c>build</c> passes <c>Windows</c>, also for UEFI targets, or <c>Linux</c> [src/bflat/BuildCommand.cs:L302-306].</param>
-        /// <param name="mustNotBeMessage">Composite format string for the error raised when an entry is empty [src/bflat/InstructionSetHelpers.cs:L157-158] or the builder does not accept the addition [src/bflat/InstructionSetHelpers.cs:L177-178] or removal [src/bflat/InstructionSetHelpers.cs:L182-183] it names; <c>{0}</c> receives the entry's name without its <c>+</c> or <c>-</c> prefix [src/bflat/InstructionSetHelpers.cs:L170-183], or an empty string for an empty entry [src/bflat/InstructionSetHelpers.cs:L157-158].</param>
-        /// <param name="invalidImplicationMessage">Composite format string for the error raised when the builder rejects an implication of the supported set; <c>{0}</c> receives the specified instruction set and <c>{1}</c> the implied one [src/bflat/InstructionSetHelpers.cs:L201-203].</param>
-        /// <param name="logger">Receives up to two messages on the <c>native</c> path, each written only when its <c>IsVerbose</c> is <c>true</c>: the expanded instruction set, on every architecture [src/bflat/InstructionSetHelpers.cs:L144-145], and <c>Vector512 is throttled</c>, only on x86 and x64 targets and only when the CPU is detected as throttling 512-bit vectors [src/bflat/InstructionSetHelpers.cs:L98-141].</param>
-        /// <param name="optimizingForSize">When <c>true</c>, disables optimistic expansion [src/bflat/InstructionSetHelpers.cs:L74], [src/bflat/InstructionSetHelpers.cs:L213], [src/bflat/InstructionSetHelpers.cs:L262]; <c>build</c> passes <c>true</c> for <c>-Os</c> [src/bflat/BuildCommand.cs:L153-158], [src/bflat/BuildCommand.cs:L311].</param>
-        /// <returns>An <see cref="InstructionSetSupport"/> built from the supported, unsupported and optimistic sets, the non-specifiable sets of <paramref name="targetArchitecture"/> and the architecture itself [src/bflat/InstructionSetHelpers.cs:L310-314].</returns>
-        /// <exception cref="System.Exception"><paramref name="instructionSet"/> is <c>native</c> and <paramref name="targetArchitecture"/> differs from the process architecture [src/bflat/InstructionSetHelpers.cs:L83-85]; an entry is empty [src/bflat/InstructionSetHelpers.cs:L157-158] or names an instruction set whose addition [src/bflat/InstructionSetHelpers.cs:L177-178] or removal [src/bflat/InstructionSetHelpers.cs:L182-183] the builder does not accept; or the builder rejects an implication of the supported set [src/bflat/InstructionSetHelpers.cs:L201-203].</exception>
-        /// <exception cref="System.NotSupportedException">The builder rejects an implication while computing the optimistic set [src/bflat/InstructionSetHelpers.cs:L274-275].</exception>
-        /// <exception cref="System.NotImplementedException"><paramref name="instructionSet"/> is <c>native</c> and the process architecture is one that <see cref="GetTargetArchitecture"/> cannot map, through its call with <c>null</c> [src/bflat/InstructionSetHelpers.cs:L83], [src/bflat/InstructionSetHelpers.cs:L31].</exception>
+        /// <param name="instructionSet">The instruction-set specification; <c>build</c> passes the <c>-m</c> value
+        /// [src/bflat/BuildCommand.cs:L76-79], [src/bflat/BuildCommand.cs:L308-309]. Exactly <c>native</c> selects the
+        /// instruction sets of the host CPU [src/bflat/InstructionSetHelpers.cs:L78-96], and <c>null</c> gives no
+        /// explicit list [src/bflat/InstructionSetHelpers.cs:L147]. Any other value is a comma-separated list of
+        /// entries, each trimmed and read as an addition unless prefixed with <c>-</c> (removal), with a <c>+</c>
+        /// prefix optional, and applied in order [src/bflat/InstructionSetHelpers.cs:L147-185].</param>
+        /// <param name="maxVectorTBitWidth">Maximum <c>Vector&lt;T&gt;</c> width, in bits, with which the supported and
+        /// optimistic sets are computed [src/bflat/InstructionSetHelpers.cs:L201],
+        /// [src/bflat/InstructionSetHelpers.cs:L274]; <c>build</c> passes 0 [src/bflat/BuildCommand.cs:L309]. On x86
+        /// and x64, when optimistic expansion finds AVX without AVX2 in the supported set, the optimistic set alone is
+        /// computed with 128 bits instead [src/bflat/InstructionSetHelpers.cs:L230-245].</param>
+        /// <param name="isVectorTOptimistic">When <c>true</c>, asks the builder to leave <c>Vector&lt;T&gt;</c> out of
+        /// the supported set, which the source comments describe as keeping it to the optimistic set
+        /// [src/bflat/InstructionSetHelpers.cs:L188-201], [src/bflat/InstructionSetHelpers.cs:L273-274]; <c>build</c>
+        /// passes <c>false</c> [src/bflat/BuildCommand.cs:L309].</param>
+        /// <param name="targetArchitecture">The architecture to compile for [src/bflat/InstructionSetHelpers.cs:L51];
+        /// it selects the baseline and the optimistic extensions described in the remarks.</param>
+        /// <param name="targetOS">The type-system target OS, which selects the ARM64 baseline described in the remarks;
+        /// <c>build</c> passes <c>Windows</c>, also for UEFI targets, or <c>Linux</c>
+        /// [src/bflat/BuildCommand.cs:L302-306].</param>
+        /// <param name="mustNotBeMessage">Composite format string for the message of a rejected entry; <c>{0}</c>
+        /// receives the entry's name without its <c>+</c> or <c>-</c> prefix, or an empty string for an empty entry
+        /// [src/bflat/InstructionSetHelpers.cs:L157-158], [src/bflat/InstructionSetHelpers.cs:L170-183].</param>
+        /// <param name="invalidImplicationMessage">Composite format string for the message of a rejected implication of
+        /// the supported set; <c>{0}</c> receives the specified instruction set and <c>{1}</c> the implied one
+        /// [src/bflat/InstructionSetHelpers.cs:L201-203].</param>
+        /// <param name="logger">Receives, on the <c>native</c> path only and only when its <c>IsVerbose</c> is
+        /// <c>true</c>, the expanded instruction set [src/bflat/InstructionSetHelpers.cs:L144-145] and, on x86 and x64
+        /// when the method detects 512-bit throttling, <c>Vector512 is throttled</c>
+        /// [src/bflat/InstructionSetHelpers.cs:L98-141].</param>
+        /// <param name="optimizingForSize">Whether the compilation optimizes for size; <c>build</c> passes <c>true</c>
+        /// for <c>-Os</c> [src/bflat/BuildCommand.cs:L153-158], [src/bflat/BuildCommand.cs:L311].</param>
+        /// <returns>An <see cref="InstructionSetSupport"/> built from the supported, unsupported and optimistic sets,
+        /// the non-specifiable sets of <paramref name="targetArchitecture"/> and the architecture itself
+        /// [src/bflat/InstructionSetHelpers.cs:L310-314].</returns>
+        /// <exception cref="System.Exception"><paramref name="instructionSet"/> is <c>native</c> and
+        /// <paramref name="targetArchitecture"/> is not the process architecture
+        /// [src/bflat/InstructionSetHelpers.cs:L83-85]; an entry is empty, which is checked for every entry before any
+        /// is applied [src/bflat/InstructionSetHelpers.cs:L150-168], or the builder does not accept the addition or
+        /// removal it names [src/bflat/InstructionSetHelpers.cs:L170-183]; or the builder rejects an implication of the
+        /// supported set [src/bflat/InstructionSetHelpers.cs:L201-203].</exception>
+        /// <exception cref="System.NotSupportedException">The builder rejects an implication while computing the
+        /// optimistic set [src/bflat/InstructionSetHelpers.cs:L274-275].</exception>
+        /// <exception cref="System.NotImplementedException"><paramref name="instructionSet"/> is <c>native</c> and
+        /// <see cref="GetTargetArchitecture"/> cannot map the process architecture
+        /// [src/bflat/InstructionSetHelpers.cs:L83], [src/bflat/InstructionSetHelpers.cs:L31].</exception>
         /// <remarks>
-        /// The supported set starts from the baseline: <c>base</c> on x86 and x64, <c>apple-m1</c> or <c>neon</c> on ARM64, and none on other architectures [src/bflat/InstructionSetHelpers.cs:L53-69]. Explicit entries are then normalised and added or removed in order [src/bflat/InstructionSetHelpers.cs:L149-185].
-        /// For <c>native</c>, optimistic expansion is disabled [src/bflat/InstructionSetHelpers.cs:L78-81]. After the architecture check [src/bflat/InstructionSetHelpers.cs:L83-85], the method builds the library name <c>jitinterface_&lt;arch&gt;</c> from the process architecture in lowercase [src/bflat/InstructionSetHelpers.cs:L88] and passes that name, not a path, to <c>NativeLibrary.Load</c> with the executing assembly and the <c>DllImportSearchPath.ApplicationDirectory</c> search policy [src/bflat/InstructionSetHelpers.cs:L89]. Assumption: the runtime resolves that name to a library in the directory of the running bflat application (reason: how <c>NativeLibrary.Load</c> applies a name and a search policy is .NET runtime behaviour, not repository code). The method then calls the library's <c>JitGetProcessorFeatures</c> export and adds the processor features it returns to the builder through <c>HardwareIntrinsicHelpers.AddRuntimeRequiredIsaFlagsToBuilder</c> [src/bflat/InstructionSetHelpers.cs:L93-96]. Neither the load nor the export lookup is guarded [src/bflat/InstructionSetHelpers.cs:L88-96].
-        /// On x86 and x64 targets under <c>native</c>, the method reads the CPU identification and treats a GenuineIntel CPU of family 6 with extended model 5 and model 5, or extended model 6 and model 6, as throttling 512-bit vectors [src/bflat/InstructionSetHelpers.cs:L98-138]. When that detection holds and the logger is verbose, the method logs <c>Vector512 is throttled</c> [src/bflat/InstructionSetHelpers.cs:L140-141], whether or not the adjustment that follows applies [src/bflat/InstructionSetHelpers.cs:L279-282]. That adjustment additionally requires AVX-512 in the supported set: that set then gains the virtual <c>Vector256</c> instruction set, which the source comment describes as passing a 256-bit preferred vector width to the JIT [src/bflat/InstructionSetHelpers.cs:L279-294], and a 512-bit <c>Vector&lt;T&gt;</c> is replaced by a 256-bit one in the supported and optimistic sets [src/bflat/InstructionSetHelpers.cs:L296-306]. Separately, on the <c>native</c> path for every architecture, a verbose logger receives the expanded instruction set [src/bflat/InstructionSetHelpers.cs:L144-145].
-        /// The optimistic set starts from a copy of the builder that produced the supported set [src/bflat/InstructionSetHelpers.cs:L210]. Unless <paramref name="optimizingForSize"/> is <c>true</c> or <c>native</c> is used [src/bflat/InstructionSetHelpers.cs:L74-81], it adds a fixed list of optimistic candidate extensions on x86 and x64 [src/bflat/InstructionSetHelpers.cs:L213-224] and on ARM64 [src/bflat/InstructionSetHelpers.cs:L262-271]; on x86 and x64 it adds further VEX-encoded extensions when AVX is in the supported set [src/bflat/InstructionSetHelpers.cs:L226-237] and AVX-512, AVX10 and other 512-bit extensions when AVX-512 is in the supported set [src/bflat/InstructionSetHelpers.cs:L248-258]. The optimistic set is then made to contain the supported set and to exclude the unsupported set [src/bflat/InstructionSetHelpers.cs:L276-277], before the throttling adjustment above [src/bflat/InstructionSetHelpers.cs:L279-307].
+        /// The supported set starts from a baseline per architecture: <c>base</c> on x86 and x64, <c>apple-m1</c> on
+        /// ARM64 when <paramref name="targetOS"/> is <c>OSX</c> and <c>neon</c> otherwise, and none on other
+        /// architectures [src/bflat/InstructionSetHelpers.cs:L53-69].
+        /// For <c>native</c>, the host CPU's features come from the native library <c>jitinterface_&lt;arch&gt;</c>,
+        /// named after the process architecture in lowercase and loaded by name, not path, with the
+        /// <c>DllImportSearchPath.ApplicationDirectory</c> search policy; neither the load nor the feature query is
+        /// guarded [src/bflat/InstructionSetHelpers.cs:L88-96]. Assumption: the runtime resolves that name to a library
+        /// in the directory of the running bflat application (reason: how <c>NativeLibrary.Load</c> applies a name and
+        /// a search policy is .NET runtime behaviour, not repository code).
+        /// Optimistic expansion adds, regardless of the supported set, a fixed set of extensions on x86 and x64 that
+        /// omits VEX-encoded instruction sets [src/bflat/InstructionSetHelpers.cs:L213-224] and a fixed set on ARM64
+        /// [src/bflat/InstructionSetHelpers.cs:L262-271]; on x86 and x64 it also adds VEX-encoded extensions only when
+        /// AVX is in the supported set [src/bflat/InstructionSetHelpers.cs:L226-237] and further extensions only when
+        /// AVX-512 is [src/bflat/InstructionSetHelpers.cs:L249-260]; it is
+        /// skipped when <paramref name="optimizingForSize"/> is <c>true</c> or <paramref name="instructionSet"/> is
+        /// <c>native</c> [src/bflat/InstructionSetHelpers.cs:L74-81]. The optimistic set is then made to contain the
+        /// supported set and to exclude the unsupported set [src/bflat/InstructionSetHelpers.cs:L276-277].
+        /// Finally, under <c>native</c> on x86 and x64, when the method detects a CPU that throttles 512-bit vectors
+        /// [src/bflat/InstructionSetHelpers.cs:L98-138] and AVX-512 is in the supported set, the supported set requests
+        /// a 256-bit preferred vector width, as the source comment describes, and a 512-bit <c>Vector&lt;T&gt;</c> is
+        /// reduced to 256 bits in both the supported and the optimistic set
+        /// [src/bflat/InstructionSetHelpers.cs:L279-306].
         /// </remarks>
         public static InstructionSetSupport ConfigureInstructionSetSupport(string instructionSet, int maxVectorTBitWidth, bool isVectorTOptimistic, TargetArchitecture targetArchitecture, Internal.TypeSystem.TargetOS targetOS,
             string mustNotBeMessage, string invalidImplicationMessage, Logger logger, bool optimizingForSize = false)

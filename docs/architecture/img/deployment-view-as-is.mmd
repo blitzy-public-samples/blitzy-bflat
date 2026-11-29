@@ -4,10 +4,9 @@ config:
   flowchart:
     useMaxWidth: false
 ---
-%% deployment-view-as-is: observed in code
 %% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
 %% markdownAutoWrap false keeps each backtick label on the lines written here; in every such label a line without a hyphen is the longest, so no tool name or option is broken at its hyphen
-%% Layout: the edges from JOB to the GitHub services and from the two install sources to INST use the longer link ---> so the services sit below the runner subgraph and the workstation subgraph below the services; at the default length the services share a rank with layouts/ and are drawn beside the runner, where their edges run behind one another's boxes, and Source inputs shares a rank with the services, which draws the workstation beside them
+%% Layout: the longer links (--->) from JOB to the GitHub services and from the two install sources to INST separate the runner, upstream-service and workstation ranks, so routes do not pass through unrelated boxes
 %% Layout: the three edges into INST are declared manual route, inputs, winget route, which places Source inputs under the workstation title between the two install routes, so neither route crosses the title
 flowchart TB
     subgraph Runner["GitHub-hosted ubuntu-latest runner (existing)"]

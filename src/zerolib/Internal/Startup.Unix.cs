@@ -33,10 +33,11 @@ namespace Internal.Runtime.CompilerHelpers
         /// </summary>
         /// <param name="argc">The argument count, including <c>argv[0]</c>
         /// [src/zerolib/Internal/Startup.Unix.cs:L38-39].</param>
-        /// <param name="argv">The argument vector; only the pointer is kept
-        /// [src/zerolib/Internal/Startup.Unix.cs:L30-34], so when <paramref name="argc"/> is greater than 1 the
-        /// vector and the strings at indexes 1 to <c>argc - 1</c> must stay readable until
-        /// <see cref="GetMainMethodArguments"/> has copied them [src/zerolib/Internal/Startup.Unix.cs:L38-42].</param>
+        /// <param name="argv">The argument vector; only the pointer is kept [src/zerolib/Internal/Startup.Unix.cs:L33].
+        /// When <paramref name="argc"/> is greater than 1, the vector and each string at indexes 1 to <c>argc - 1</c>
+        /// must remain readable through every later <see cref="GetMainMethodArguments"/> call until another call to this
+        /// method replaces the pointer, because each of those calls reads them through it
+        /// [src/zerolib/Internal/Startup.Unix.cs:L38-42].</param>
         /// <remarks>
         /// <para>Writes the process-wide statics <c>s_argc</c> and <c>s_argv</c> and validates nothing
         /// [src/zerolib/Internal/Startup.Unix.cs:L27-34]. It must run before <see cref="GetMainMethodArguments"/>,
@@ -55,14 +56,11 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Returns a new string array holding the arguments after <c>argv[0]</c>
-        /// [src/zerolib/Internal/Startup.Unix.cs:L36-44] of the vector that <see cref="InitializeCommandLineArgs"/>
-        /// stored [src/zerolib/Internal/Startup.Unix.cs:L30-34].
+        /// Supplies the command-line arguments from the argument vector that <see cref="InitializeCommandLineArgs"/>
+        /// stored [src/zerolib/Internal/Startup.Unix.cs:L30-34], [src/zerolib/Internal/Startup.Unix.cs:L36-44].
         /// </summary>
-        /// <returns>A new array of length <c>s_argc - 1</c> whose element <c>i - 1</c>, for <c>i</c> from 1 to
-        /// <c>s_argc - 1</c>, is created from <c>s_argv[i]</c> with <c>new string(sbyte*)</c>
-        /// [src/zerolib/Internal/Startup.Unix.cs:L38-44], that is, with the <c>extern</c> <c>InternalCall</c>
-        /// constructor <c>String(sbyte*)</c> [src/zerolib/System/String.cs:L54-55].</returns>
+        /// <returns>A new array holding, in order, one string for each argument after <c>argv[0]</c> of the stored
+        /// vector [src/zerolib/Internal/Startup.Unix.cs:L38-44].</returns>
         /// <remarks>
         /// <para>Unchecked ordering precondition: <see cref="InitializeCommandLineArgs"/> has run first, because
         /// this method reads the statics <c>s_argc</c> and <c>s_argv</c> [src/zerolib/Internal/Startup.Unix.cs:L38-41],
@@ -74,14 +72,19 @@ namespace Internal.Runtime.CompilerHelpers
         /// Assumption: that allocation fails fast through <c>RhpNewArray</c>, which rejects a negative count
         /// [src/zerolib/Internal/Stubs.cs:L89-90] (reason: how the compiler lowers array allocation is not in the
         /// repository).</para>
-        /// <para>Unchecked lifetime precondition: when <c>argc</c> is greater than 1, the argument vector and the
-        /// strings at indexes 1 to <c>argc - 1</c> stay readable until this method has copied them, because
-        /// <see cref="InitializeCommandLineArgs"/> stores only the pointer [src/zerolib/Internal/Startup.Unix.cs:L30-34]
-        /// and this method reads them through it [src/zerolib/Internal/Startup.Unix.cs:L39-42].</para>
-        /// <para>A successful call creates a new array and one string for each argument it copies, if any: with
-        /// <c>argc</c> 1 it creates an empty array and no string [src/zerolib/Internal/Startup.Unix.cs:L38-42].
-        /// None of them is freed: ZeroLib has no GC [src/zerolib/README.md:L6].</para>
-        /// <para>Assumption: the extern <c>String(sbyte*)</c> constructor runs the private <c>Ctor(sbyte*)</c>
+        /// <para>Unchecked lifetime precondition: when <c>argc</c> is greater than 1, the argument vector and each string
+        /// at indexes 1 to <c>argc - 1</c> remain readable through every call made while that vector's pointer is
+        /// installed, from the <see cref="InitializeCommandLineArgs"/> call that stores it until another such call
+        /// replaces it. That method keeps only the pointer [src/zerolib/Internal/Startup.Unix.cs:L33], every call of this
+        /// method reads the vector and the strings through it [src/zerolib/Internal/Startup.Unix.cs:L38-42], and no other
+        /// code names <c>s_argv</c>
+        /// [`git grep -n -w -e s_argv --and --not -e 'static sbyte\*\* s_argv;' --and --not -e 's_argv = argv;' --and --not -e 'new string(s_argv\[i\])' 5c2a614 -- src`: no match].</para>
+        /// <para>Each successful call allocates a new array and one string per copied argument
+        /// [src/zerolib/Internal/Startup.Unix.cs:L38-42]. None of them is freed, because ZeroLib has no garbage collector
+        /// [src/zerolib/README.md:L6].</para>
+        /// <para>Each element is created with <c>new string(sbyte*)</c> [src/zerolib/Internal/Startup.Unix.cs:L41], that
+        /// is, with the <c>extern</c> <c>InternalCall</c> constructor <c>String(sbyte*)</c>
+        /// [src/zerolib/System/String.cs:L54-55]. Assumption: that constructor runs the private <c>Ctor(sbyte*)</c>
         /// declared beside it (reason: how the compiler binds <c>InternalCall</c> string constructors is ILCompiler
         /// behaviour, outside the repository). Under that assumption each string at indexes 1 to <c>argc - 1</c>
         /// must also be zero-terminated, because <c>Ctor(sbyte*)</c> reads up to the first zero byte

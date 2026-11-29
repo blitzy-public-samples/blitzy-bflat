@@ -4,7 +4,6 @@ config:
     useMaxWidth: false
     wrappingWidth: 400
 ---
-%% context-view-technical-as-is: observed in code
 %% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility; wrappingWidth keeps option and file names on one line
 flowchart LR
     subgraph Inputs["Compile inputs"]
@@ -21,7 +20,7 @@ build: native compilation, links unless -c
 build-il: emits an IL assembly only
 --info: prints version information`"]
     subgraph Layout["Layout under BFLAT_HOME, else AppContext.BaseDirectory"]
-        %% WindowsAPIs.txt (layout root, Windows targets) is not drawn: no repository source shows which archive supplies it, and the BuildLayouts edge would imply one.
+        %% Keep WindowsAPIs.txt out of the BuildLayouts path; see TS-11 in ../arc42.md for the provenance gap.
         REF["ref/ reference assemblies"]
         LIB["`lib/ per OS, architecture and libc
 target libraries`"]

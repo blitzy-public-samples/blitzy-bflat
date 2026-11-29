@@ -5,7 +5,6 @@ config:
     wrappingWidth: 480
     rankSpacing: 70
 ---
-%% security-zones-target: Proposal
 %% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility.
 %% Its wrappingWidth exceeds the longest written node label line, so node labels break only where this source breaks them and never inside a hyphenated word or ID; its rankSpacing widens the gaps between columns so that every line reaches its target clear of other boxes.
 flowchart LR
@@ -71,7 +70,7 @@ endpoint access to be defined`"]
     SS -->|"token endpoint, workload identity, Azure Firewall allowlist"| EN
     SS ---->|"Blob private endpoint"| BL
     CL -..->|"conditional read of own output path, own Entra identity, R-35"| BL
-    %% Connection edges point from the side that opens the connection: the kubelet opens the pull to the ACR private endpoint.
+    %% The image-pull arrow follows the kubelet, which opens the pull through the ACR private endpoint; it does not show the direction in which image data flows.
     KUB -...->|"image pull, cluster pull identity, node-level path"| AC
     KUB -...->|"starts the Job containers"| JP
     JP -.->|"container output on the node"| NLA

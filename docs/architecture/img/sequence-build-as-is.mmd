@@ -6,9 +6,8 @@ config:
     width: 260
     bottomMarginAdj: 20
 ---
-%% sequence-build-as-is: observed in code
 %% The config above keeps 16 px text legible, because the fixed render recipe sets no width: natural size, wrapped labels, 260 px lanes that hold each lane label on one line, and a bottom margin that keeps the lower actor label inside the image.
-%% C#35; is the entity code for the hash sign: a raw hash in a participant alias truncates the label.
+%% Use #35; for a literal hash in a participant alias; an unescaped hash truncates the label.
 sequenceDiagram
     actor INV as Invoker (shell, script or CI step)
     participant CLI as bflat CLI host

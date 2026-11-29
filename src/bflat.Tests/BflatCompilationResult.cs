@@ -34,32 +34,23 @@ namespace bflat.Tests
         /// xUnit <c>Assert.Equal</c> [src/bflat.Tests/BflatCompilationResult.cs:L28]; <c>null</c>, the default
         /// [src/bflat.Tests/BflatCompilationResult.cs:L9], skips the comparison
         /// [src/bflat.Tests/BflatCompilationResult.cs:L26-29].</param>
-        /// <exception cref="System.Exception">The started process does not exit within 30,000 ms
-        /// [src/bflat.Tests/BflatCompilationResult.cs:L18]; the method then calls <c>Kill(entireProcessTree: true)</c>
-        /// [src/bflat.Tests/BflatCompilationResult.cs:L20] and, once that call returns, throws the exception with the
-        /// message <c>Timed out</c>, with no wait for the tree to end
+        /// <exception cref="System.Exception">The started process has not exited when the 30,000 ms exit wait ends
+        /// [src/bflat.Tests/BflatCompilationResult.cs:L18]; a kill of its process tree is then requested
+        /// [src/bflat.Tests/BflatCompilationResult.cs:L20], and once that call returns the exception is thrown with
+        /// the message <c>Timed out</c>, without waiting for the tree to end
         /// [src/bflat.Tests/BflatCompilationResult.cs:L21].</exception>
         /// <remarks>
         /// The method needs a runnable file at <see cref="BinaryName"/>, because it starts that path directly as a
         /// child process [src/bflat.Tests/BflatCompilationResult.cs:L11-17], with standard output and standard error
         /// redirected [src/bflat.Tests/BflatCompilationResult.cs:L13-14]. Assumption: when no runnable file exists
         /// there, the start fails with a framework exception, not a test assertion (reason: process start failures
-        /// are .NET and operating-system behaviour, not in the repository). The 30,000 ms limit bounds only the wait
-        /// for that process to exit [src/bflat.Tests/BflatCompilationResult.cs:L18]: when it expires, the method calls
-        /// <c>Kill(entireProcessTree: true)</c> [src/bflat.Tests/BflatCompilationResult.cs:L20] and, once that call
-        /// returns, throws <c>Timed out</c> with no wait for the tree to end, so the end of the tree is not confirmed
-        /// [src/bflat.Tests/BflatCompilationResult.cs:L21]. After an in-time exit, only standard output is read, to
-        /// its end and with no deadline [src/bflat.Tests/BflatCompilationResult.cs:L24]; standard error is redirected
-        /// but never read [src/bflat.Tests/BflatCompilationResult.cs:L13],
-        /// [src/bflat.Tests/BflatCompilationResult.cs:L24-31]. Assumption: a read waits for end of stream, which
-        /// arrives only once every process holding the pipe's write end has closed it, so a process the started file
-        /// left running can keep the method waiting past 30,000 ms, and a process that writes more than a pipe buffer
-        /// holds to either redirected stream, including the standard error that is never read, blocks on that write
-        /// and does not exit (reason: pipe end-of-stream and buffering semantics are .NET and operating-system
-        /// behaviour, not in the repository). The exit wait of such a process expires, the kill is requested and,
-        /// once that call returns, <c>Timed out</c> is thrown, so its termination is not confirmed
-        /// [src/bflat.Tests/BflatCompilationResult.cs:L18-21]. The output comparison
-        /// runs only when <paramref name="expectedOutput"/> is not <c>null</c>
+        /// are .NET and operating-system behaviour, not in the repository). After an in-time exit, only standard
+        /// output is read, to its end and with no deadline [src/bflat.Tests/BflatCompilationResult.cs:L24] (TS-33);
+        /// standard error is redirected but never read [src/bflat.Tests/BflatCompilationResult.cs:L13],
+        /// [src/bflat.Tests/BflatCompilationResult.cs:L24-31]. The pipe caveat on
+        /// <see cref="BflatCompilation.Build(string, string)"/> applies to both redirected streams of the started
+        /// process, the undrained standard error included (TS-44). The output comparison runs only
+        /// when <paramref name="expectedOutput"/> is not <c>null</c>
         /// [src/bflat.Tests/BflatCompilationResult.cs:L26-29], and the exit-code assertion follows it
         /// [src/bflat.Tests/BflatCompilationResult.cs:L31]. Assumption: a failed <c>Assert.Equal</c> throws, so it
         /// surfaces as an xUnit test failure rather than as the timeout exception, and a failed output comparison

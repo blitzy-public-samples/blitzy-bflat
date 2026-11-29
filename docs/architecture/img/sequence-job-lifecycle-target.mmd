@@ -4,7 +4,6 @@ config:
     useMaxWidth: false
     wrap: true
 ---
-%% sequence-job-lifecycle-target: Proposal
 %% Natural size and wrapped text keep the PNG legible under the fixed render recipe, which sets no width
 sequenceDiagram
     actor C as Approved caller (Proposal)
@@ -91,7 +90,7 @@ sequenceDiagram
                             S->>S: TimedOut, no exitCode, the termination code is not a bflat exit
                         else bflat exits non-zero
                             K-->>S: bflat container terminated, process exit code non-zero
-                            S->>S: candidate Failed with exitCode, a signal-induced code may be indistinguishable from a genuine exit code, R-34
+                            S->>S: candidate Failed with exitCode, R-34. Assumption: a container that a signal ends can report the same exit code as a process exit (reason: container runtime and Kubernetes exit-code reporting is external to the repository)
                         else bflat terminated without a process exit
                             K-->>S: bflat container terminated with a reason such as OOMKilled, no process exit
                             S->>S: candidate Failed without exitCode

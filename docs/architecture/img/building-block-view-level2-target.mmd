@@ -5,12 +5,9 @@ config:
     wrappingWidth: 320
     rankSpacing: 120
 ---
-%% building-block-view-level2-target: Proposal
-%% useMaxWidth false keeps the PNG at the diagram's natural size. Labels carry no HTML breaks: node text wraps natively
-%% at wrappingWidth 320 and edge text at Mermaid's default edge-label width. Markdown-string labels break lines only after
-%% a node's title, between endpoints and before an option that native wrapping would split at its hyphen, so no endpoint
-%% path or option name is split and the fixed render command yields legible text. rankSpacing 120 keeps every edge label
-%% clear of the nodes beside it.
+%% useMaxWidth false keeps the PNG at its natural width, because the fixed render recipe sets no width and would shrink the text out of legibility.
+%% The line breaks written into the Markdown-string labels keep every endpoint path and option name whole; native wrapping would split them at a hyphen.
+%% rankSpacing keeps the edge labels clear of the nodes beside them.
 flowchart LR
     APIM["API Management (Proposal)"]
     subgraph Svc["Submission service, .NET 10, reachable only from API Management (Proposal)"]

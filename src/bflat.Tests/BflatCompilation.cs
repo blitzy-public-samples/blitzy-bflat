@@ -18,21 +18,22 @@ namespace bflat.Tests
     /// directory of the executing test assembly, the lookup probes
     /// <c>layouts/&lt;osPart&gt;-&lt;archPart&gt;/&lt;name&gt;</c> in that directory and in each parent in turn, never
     /// the file-system root itself, and returns the first candidate that exists
-    /// [src/bflat.Tests/BflatCompilation.cs:L71-83]; it checks only that the file exists, not that the host can
-    /// execute it [src/bflat.Tests/BflatCompilation.cs:L78]. The compiler file name is <c>bflat.exe</c> on a Windows
-    /// host and <c>bflat</c> on every other host, independent of the requested OS part
-    /// [src/bflat.Tests/BflatCompilation.cs:L69]. When no candidate exists, the lookup throws
+    /// [src/bflat.Tests/BflatCompilation.cs:L71-83]. When no candidate exists, the lookup throws
     /// <see cref="System.Exception"/> with a message that names the file, the tuple, the start directory and the
     /// directory reached, and asks whether the layouts were built [src/bflat.Tests/BflatCompilation.cs:L85]. The
     /// <c>LayoutsDirectory</c> MSBuild property [src/Directory.Build.props:L3] is not used
-    /// [`git grep -n LayoutsDirectory 5c2a614 -- src/bflat.Tests`: no match]; discovery only walks parent directories
-    /// [src/bflat.Tests/BflatCompilation.cs:L71-83]. <c>BuildLayouts</c> produces the tuples <c>windows-x64</c>,
-    /// <c>windows-arm64</c>, <c>linux-glibc-x64</c> and <c>linux-glibc-arm64</c> [src/bflat/bflat.csproj:L46-61],
-    /// naming the compiler <c>bflat.exe</c> in the <c>windows-*</c> layouts and <c>bflat</c> in the others
-    /// [src/bflat/bflat.csproj:L195-196]. Nothing is emulated: the harness starts the found compiler directly
-    /// [src/bflat.Tests/BflatCompilation.cs:L41-47], and <see cref="BflatCompilationResult.Run(string)"/> starts the
-    /// file at the requested output path directly [src/bflat.Tests/BflatCompilationResult.cs:L11-17], so the host
-    /// must be able to execute both.
+    /// [`git grep -n LayoutsDirectory 5c2a614 -- src/bflat.Tests`: no match]. <c>BuildLayouts</c> produces the tuples
+    /// <c>windows-x64</c>, <c>windows-arm64</c>, <c>linux-glibc-x64</c> and <c>linux-glibc-arm64</c>
+    /// [src/bflat/bflat.csproj:L46-61] and names the compiler <c>bflat.exe</c> in the <c>windows-*</c> layouts and
+    /// <c>bflat</c> in the others [src/bflat/bflat.csproj:L195-196]. The lookup takes the file name from the host
+    /// OS, <c>bflat.exe</c> on Windows and <c>bflat</c> on every other OS, not from the requested OS part
+    /// [src/bflat.Tests/BflatCompilation.cs:L69], so against that output a Windows host matches only
+    /// <c>windows-*</c> layouts and every other host only <c>linux-glibc-*</c> layouts. Nothing checks that the host
+    /// can execute what the harness starts: the lookup tests only that the file exists
+    /// [src/bflat.Tests/BflatCompilation.cs:L78], and the harness starts the found compiler
+    /// [src/bflat.Tests/BflatCompilation.cs:L41-47] and <see cref="BflatCompilationResult.Run(string)"/> starts the
+    /// requested output path [src/bflat.Tests/BflatCompilationResult.cs:L11-17] directly, without emulation, so the
+    /// host must be able to execute both.
     /// </remarks>
     internal class BflatCompilation
     {
@@ -44,18 +45,15 @@ namespace bflat.Tests
         /// <c>linux-glibc</c> on every other OS, and the lowercase name of the process architecture as the architecture
         /// part [src/bflat.Tests/BflatCompilation.cs:L15-18].
         /// </summary>
-        /// <exception cref="System.Exception">No compiler file for the selected tuple exists under <c>layouts</c> in
-        /// the test assembly's directory or any parent directory the lookup probes; thrown by the private compiler
-        /// lookup [src/bflat.Tests/BflatCompilation.cs:L85], which the chained <c>(osPart, archPart)</c> constructor
-        /// calls [src/bflat.Tests/BflatCompilation.cs:L16-17], [src/bflat.Tests/BflatCompilation.cs:L22].</exception>
+        /// <exception cref="System.Exception">The lookup described on <see cref="BflatCompilation"/> finds no
+        /// compiler file for the selected tuple; thrown at [src/bflat.Tests/BflatCompilation.cs:L85] through the
+        /// chained <c>(osPart, archPart)</c> constructor [src/bflat.Tests/BflatCompilation.cs:L16-17],
+        /// [src/bflat.Tests/BflatCompilation.cs:L22].</exception>
         /// <remarks>
         /// On a host that is neither Windows nor Linux the selected OS part, <c>linux-glibc</c>, is not the host's own
-        /// OS [src/bflat.Tests/BflatCompilation.cs:L16]; because the lookup names the file <c>bflat</c> on every host
-        /// other than Windows [src/bflat.Tests/BflatCompilation.cs:L69] and checks only that it exists
-        /// [src/bflat.Tests/BflatCompilation.cs:L78], such a host can resolve a <c>linux-glibc</c> layout's compiler
-        /// whether or not it can execute it. <c>BuildLayouts</c> produces only <c>x64</c> and <c>arm64</c> layouts
-        /// [src/bflat/bflat.csproj:L46-61], so on any other process architecture no layout it built matches and the
-        /// lookup throws.
+        /// OS [src/bflat.Tests/BflatCompilation.cs:L16]. <c>BuildLayouts</c> produces only <c>x64</c> and
+        /// <c>arm64</c> layouts [src/bflat/bflat.csproj:L46-61], so on any other process architecture no layout it
+        /// built matches and the constructor throws.
         /// </remarks>
         public BflatCompilation()
             : this(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "windows" : "linux-glibc",
@@ -71,19 +69,14 @@ namespace bflat.Tests
         /// path the <c>.exe</c> suffix [src/bflat.Tests/BflatCompilation.cs:L23].</param>
         /// <param name="archPart">Architecture part of the layout tuple, for example <c>x64</c> or <c>arm64</c>
         /// [src/bflat.Tests/BflatCompilation.cs:L67].</param>
-        /// <exception cref="System.Exception">No compiler file exists in
-        /// <c>layouts/&lt;osPart&gt;-&lt;archPart&gt;/</c> under the test assembly's directory or any parent directory
-        /// the lookup probes; thrown by the private compiler lookup [src/bflat.Tests/BflatCompilation.cs:L85], which
-        /// this constructor calls [src/bflat.Tests/BflatCompilation.cs:L22].</exception>
+        /// <exception cref="System.Exception">The lookup described on <see cref="BflatCompilation"/> finds no
+        /// compiler file for the <c>&lt;osPart&gt;-&lt;archPart&gt;</c> tuple; thrown at
+        /// [src/bflat.Tests/BflatCompilation.cs:L85] by that lookup, which this constructor calls
+        /// [src/bflat.Tests/BflatCompilation.cs:L22].</exception>
         /// <remarks>
-        /// The lookup picks the compiler file name from the host OS, <c>bflat.exe</c> on Windows and <c>bflat</c> on
-        /// every other OS, not from <paramref name="osPart"/> [src/bflat.Tests/BflatCompilation.cs:L69], while
-        /// <c>BuildLayouts</c> names each compiler after its layout's OS [src/bflat/bflat.csproj:L195-196]; against
-        /// <c>BuildLayouts</c> output a Windows host can therefore match only <c>windows-*</c> layouts and every other
-        /// host only <c>linux-glibc-*</c> layouts [src/bflat/bflat.csproj:L46-61]. The lookup checks only that the file
-        /// exists, not that the host can execute it [src/bflat.Tests/BflatCompilation.cs:L78], so a layout for another
-        /// architecture, or a <c>linux-glibc</c> layout on a host that is neither Windows nor Linux, can resolve
-        /// whether or not the host can execute its compiler.
+        /// The constructor passes <paramref name="osPart"/> and <paramref name="archPart"/> to the lookup as given,
+        /// with no check of its own [src/bflat.Tests/BflatCompilation.cs:L20-24]; the type remarks state which tuples a
+        /// host can match.
         /// </remarks>
         public BflatCompilation(string osPart, string archPart)
         {
@@ -116,13 +109,14 @@ namespace bflat.Tests
         /// [src/bflat/BuildCommand.cs:L794-797], so no linked output is produced, and the object file is written to
         /// the output path with its extension changed to <c>.obj</c> or <c>.o</c>
         /// [src/bflat/BuildCommand.cs:L764].</returns>
-        /// <exception cref="System.Exception">The compiler process does not exit within 30,000 ms
-        /// [src/bflat.Tests/BflatCompilation.cs:L48]; the method then calls <c>Kill(entireProcessTree: true)</c>
-        /// [src/bflat.Tests/BflatCompilation.cs:L50] and, once that call returns, throws the exception with the
-        /// message <c>Timed out</c>, with no wait for the tree to end [src/bflat.Tests/BflatCompilation.cs:L51]. Also
-        /// thrown when the compiler exits in time with a non-zero code [src/bflat.Tests/BflatCompilation.cs:L57]; the
-        /// message then starts with <c>Non-zero exit code</c> and contains the captured standard output and standard
-        /// error [src/bflat.Tests/BflatCompilation.cs:L59].</exception>
+        /// <exception cref="System.Exception">The compiler process has not exited when the 30,000 ms exit wait ends
+        /// [src/bflat.Tests/BflatCompilation.cs:L48]; a kill of its process tree is then requested
+        /// [src/bflat.Tests/BflatCompilation.cs:L50], and once that call returns the exception is thrown with the
+        /// message <c>Timed out</c>, without waiting for the tree to end [src/bflat.Tests/BflatCompilation.cs:L51].
+        /// Also thrown when the compiler exits in time with a non-zero code
+        /// [src/bflat.Tests/BflatCompilation.cs:L57]; the message then starts with <c>Non-zero exit code</c> and
+        /// contains the captured standard output and standard error
+        /// [src/bflat.Tests/BflatCompilation.cs:L59].</exception>
         /// <remarks>
         /// The base path comes from <see cref="Path.GetTempFileName"/> [src/bflat.Tests/BflatCompilation.cs:L28], and
         /// the source is written to <c>&lt;base&gt;.cs</c> [src/bflat.Tests/BflatCompilation.cs:L29]; the source file
@@ -131,19 +125,12 @@ namespace bflat.Tests
         /// either (reason: that is .NET runtime behaviour, not shown in the repository). The compiler runs as a child
         /// process [src/bflat.Tests/BflatCompilation.cs:L47] with standard output and standard error redirected
         /// [src/bflat.Tests/BflatCompilation.cs:L41-45], and the output path is passed explicitly with <c>-o:</c>
-        /// [src/bflat.Tests/BflatCompilation.cs:L36-38]. The 30,000 ms limit bounds only the wait for that process to
-        /// exit [src/bflat.Tests/BflatCompilation.cs:L48]: when it expires, the method calls
-        /// <c>Kill(entireProcessTree: true)</c> [src/bflat.Tests/BflatCompilation.cs:L50] and, once that call returns,
-        /// throws <c>Timed out</c> with no wait for the tree to end, so the end of the tree is not confirmed
-        /// [src/bflat.Tests/BflatCompilation.cs:L51]. After an in-time exit, standard output and then standard error
-        /// are read to their end with no deadline [src/bflat.Tests/BflatCompilation.cs:L54-55]. Assumption: a read
-        /// waits for end of stream, which arrives only once every process holding the pipe's write end has closed it,
-        /// so a process the compiler left running can keep the method waiting past 30,000 ms, and a compiler that
-        /// writes more than a pipe buffer holds to either redirected stream blocks on that write and does not exit
-        /// (reason: pipe end-of-stream and buffering semantics are .NET and operating-system behaviour, not in the
-        /// repository). The exit wait of such a compiler expires, the kill is requested and, once that call returns,
-        /// <c>Timed out</c> is thrown, so its termination is not confirmed
-        /// [src/bflat.Tests/BflatCompilation.cs:L48-51].
+        /// [src/bflat.Tests/BflatCompilation.cs:L36-38]. After an in-time exit, standard output and then standard
+        /// error are read to their end with no deadline [src/bflat.Tests/BflatCompilation.cs:L54-55]. Assumption: a
+        /// read lasts until every process holding the pipe's write end has closed it, so a process the compiler left
+        /// running can hold the method past 30,000 ms, and a compiler that writes more than a pipe buffer holds to
+        /// either stream blocks on that write and runs out the exit wait (reason: pipe end-of-stream and buffering
+        /// semantics are .NET and operating-system behaviour, not in the repository) (TS-33, TS-44).
         /// <c>Test1</c> passes no extra arguments [src/bflat.Tests/UnitTest1.cs:L11], so none changes what its build
         /// writes; a caller that passes arguments such as <c>-c</c> cannot rely on
         /// <see cref="BflatCompilationResult.Run(string)"/>, which starts the returned path directly

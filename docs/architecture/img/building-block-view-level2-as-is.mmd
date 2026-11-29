@@ -3,7 +3,6 @@ config:
   flowchart:
     useMaxWidth: false
 ---
-%% building-block-view-level2-as-is: observed in code
 %% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
 flowchart LR
     subgraph Compiler["bflat compiler process, src/bflat"]
@@ -40,9 +39,7 @@ output path plus .dwo`"]
 
     CLI -->|"build or build-il verb"| OPT
     OPT -->|"inputs, references, resources, defines"| FE
-    %% build-il writes to -o or, without it, to a name derived from the first input or the current directory
     FE -->|"build-il: emits IL to the output file"| ILA
-    %% the PDB is embedded unless --no-debug-info turns debug information off
     FE -->|"build: in-memory PE, PDB embedded by default"| BR
     BR -->|"compiled module"| ENG
     PIP -->|"direct or lazy P/Invoke"| ENG
@@ -68,7 +65,6 @@ and 3 do not run; the
 codes of passes 2 and 3
 are discarded (TS-1)`"| LNK
 
-    %% phase names as passed to PerfWatch
     PW -.->|"Total"| CLI
     PW -.->|"Create IL compilation, GetEntryPoint, C# compiler emit"| FE
     PW -.->|"Scanner, Native compile"| ENG
