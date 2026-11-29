@@ -24,11 +24,52 @@ namespace Internal.Runtime.CompilerHelpers
 {
     unsafe partial class StartupCodeHelpers
     {
+        /// <summary>
+        /// Ignores its parameters: on Windows the arguments for <c>Main</c> are read later from the process command line
+        /// by <see cref="GetMainMethodArguments"/>.
+        /// </summary>
+        /// <param name="argc">Not meaningful and not used: the C runtime did not start the process
+        /// [src/zerolib/Internal/Startup.Windows.cs:L29]. Windows executables built against ZeroLib are linked with the entry
+        /// point <c>__managed__Main</c>, whereas <c>DotNet</c> executables use <c>wmainCRTStartup</c>
+        /// [src/bflat/BuildCommand.cs:L843-848].</param>
+        /// <param name="argv">Not meaningful and not used, for the same reason as <paramref name="argc"/>.</param>
+        /// <remarks>
+        /// Assumption: compiler-generated startup code calls this method (reason: nothing in the repository calls it
+        /// [`git grep -n -e InitializeCommandLineArgs --and --not -e 'internal static unsafe void InitializeCommandLineArgs' 5c2a614 -- src`: no match];
+        /// the call is ILCompiler behaviour).
+        /// </remarks>
         internal static unsafe void InitializeCommandLineArgsW(int argc, char** argv)
         {
             // argc and argv are a lie because CRT didn't start the process on Windows
         }
 
+        /// <summary>
+        /// Builds the arguments passed to <c>Main</c> from the process command line.
+        /// </summary>
+        /// <returns>A new array holding, in order, every argument that
+        /// <c>CommandLineToArgvW(GetCommandLineW(), &amp;argc)</c> returns except the first (index 0)
+        /// [src/zerolib/Internal/Startup.Windows.cs:L34-49].
+        /// Each element is created with the <c>String(char*)</c> constructor, which ZeroLib declares <c>extern</c> beside a
+        /// private <c>Ctor(char*)</c> that copies the characters before the first zero character
+        /// [src/zerolib/System/String.cs:L40-51].</returns>
+        /// <remarks>
+        /// <para>The <c>argc</c> and <c>argv</c> passed to <see cref="InitializeCommandLineArgsW"/> are not used; the count
+        /// comes from the out parameter of <c>CommandLineToArgvW</c> [src/zerolib/Internal/Startup.Windows.cs:L34-35]. For
+        /// Windows targets bflat binds <c>shell32!CommandLineToArgvW</c> directly, noting that ZeroLib uses it
+        /// [src/bflat/BuildCommand.cs:L490-497]. How <c>CommandLineToArgvW</c> splits the command line is Win32 behaviour and
+        /// is not verified in this run.</para>
+        /// <para>Neither the returned pointer nor the count is checked, and the array length is <c>argc - 1</c>, so the
+        /// method relies on a non-null result and a count of at least 1; with a count of 0 the requested length is negative
+        /// [src/zerolib/Internal/Startup.Windows.cs:L35-46]. The buffer that <c>CommandLineToArgvW</c> returns is never
+        /// released [src/zerolib/Internal/Startup.Windows.cs:L35-50].</para>
+        /// <para>Each call parses the command line again and allocates a new array and new strings, none of which is freed:
+        /// "We don't have a GC. This is all memory leaks." [src/zerolib/README.md:L6].</para>
+        /// <para>Assumption: the compiler routes the <c>String(char*)</c> constructor to <c>Ctor(char*)</c>, and
+        /// compiler-generated startup code calls this method (reason: the constructor is an <c>InternalCall</c> with no body
+        /// [src/zerolib/System/String.cs:L40-41], nothing in the repository calls this method
+        /// [`git grep -n -e GetMainMethodArguments --and --not -e 'internal static string\[\] GetMainMethodArguments()' 5c2a614 -- src`: no match],
+        /// and both are ILCompiler behaviour).</para>
+        /// </remarks>
         internal static string[] GetMainMethodArguments()
         {
             int argc;
