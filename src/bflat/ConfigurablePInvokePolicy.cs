@@ -11,11 +11,37 @@ using Internal.TypeSystem;
 
 namespace ILCompiler
 {
+    /// <summary>
+    /// P/Invoke policy that decides, per method, whether a call binds directly to its native symbol at link time
+    /// or is left to lazy resolution at run time.
+    /// </summary>
+    /// <remarks>
+    /// <c>build</c> creates one instance per invocation from the <c>-i</c> entries [src/bflat/BuildCommand.cs:L59-62]
+    /// plus per-OS default entries, and for Windows targets also from the <c>WindowsAPIs.txt</c> list at the
+    /// layout root [src/bflat/BuildCommand.cs:L488-508]. The instance is passed to the interop stub manager
+    /// [src/bflat/BuildCommand.cs:L620], [src/bflat/BuildCommand.cs:L666]. Library names match case-insensitively
+    /// for Windows targets and ordinally otherwise; entry-point names always match ordinally. This file carries the
+    /// .NET Foundation MIT license header, not bflat's AGPL header [src/bflat/Program.cs:L1-15].
+    /// </remarks>
     class ConfigurablePInvokePolicy : PInvokeILEmitterConfiguration
     {
         private readonly TargetDetails _target;
         private readonly Dictionary<string, HashSet<string>> _directPInvokes;
 
+        /// <summary>
+        /// Builds the table of directly bound libraries and entry points from entry-list files and inline entries.
+        /// </summary>
+        /// <param name="target">The compilation target. Windows targets compare library names case-insensitively
+        /// and enable the Windows name variations of <see cref="GenerateDirectCall"/>.</param>
+        /// <param name="directPInvokes">Inline entries, each <c>library</c> or <c>library!entry</c>.</param>
+        /// <param name="directPInvokeLists">Paths of text files that hold one such entry per line.</param>
+        /// <remarks>
+        /// The module name <c>*</c> is always fully direct. The list files are read completely here, before the
+        /// inline entries, so a missing or unreadable file fails construction. An entry whose first character is
+        /// <c>#</c> is a comment; this is checked before trimming. Entries are then trimmed, and empty ones are
+        /// ignored. A <c>library</c> entry makes every entry point of that library direct and supersedes its
+        /// <c>library!entry</c> entries, whichever comes first; otherwise <c>library!entry</c> adds one entry point.
+        /// </remarks>
         public ConfigurablePInvokePolicy(TargetDetails target, IReadOnlyList<string> directPInvokes, IReadOnlyList<string> directPInvokeLists)
         {
             _directPInvokes = new Dictionary<string, HashSet<string>>(target.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -139,6 +165,27 @@ namespace ILCompiler
             }
         }
 
+        /// <summary>
+        /// Reports whether <paramref name="method"/> binds directly to a native symbol at link time and, if so,
+        /// which symbol.
+        /// </summary>
+        /// <param name="method">The P/Invoke method being compiled.</param>
+        /// <param name="externName">When the method returns <see langword="true"/>, the native symbol to bind;
+        /// otherwise <see langword="null"/>.</param>
+        /// <returns><see langword="true"/> when a variation of the method's module name is registered and either
+        /// every entry point of that library is direct or a variation of the entry-point name is listed for it;
+        /// otherwise <see langword="false"/>.</returns>
+        /// <remarks>
+        /// Module-name variations are tried in order, and a registered variation that lists none of the entry-point
+        /// variations falls through to the next: the name itself; on Windows targets, the name without a <c>.dll</c>
+        /// suffix, compared case-insensitively; elsewhere, when present, the name without its <c>.so</c> suffix
+        /// (<c>.dylib</c> on Apple targets), without its <c>lib</c> prefix, and without both. The entry-point name is
+        /// the metadata entry point, else the method name, and a fully direct library binds it unchanged. Otherwise,
+        /// on Windows targets without <c>ExactSpelling</c>, <c>CharSet.Unicode</c> and <c>CharSet.Auto</c> try the
+        /// name with a <c>W</c> suffix before the bare name, and every other character set tries the bare name before
+        /// the name with an <c>A</c> suffix; elsewhere only the bare name is tried. The first listed variation is
+        /// bound.
+        /// </remarks>
         public override bool GenerateDirectCall(MethodDesc method, out string externName)
         {
             var pInvokeMetadata = method.GetPInvokeMethodMetadata();
