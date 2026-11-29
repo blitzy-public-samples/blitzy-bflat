@@ -1,0 +1,74 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+---
+%% deployment-view-target: Proposal
+%% useMaxWidth false keeps the rendered PNG at the diagram's natural size; at the
+%% renderer's fixed 800 px page width this many nodes would shrink below legibility.
+flowchart TB
+    subgraph Tgt["Target deployment (Proposal)"]
+        CALL["Approved NYPA callers<br/>connection method<br/>to be defined"]
+        ENTRA["Microsoft Entra ID,<br/>NYPA tenant"]
+        subgraph VNet["NYPA Azure virtual network (Proposal)"]
+            APIM["API Management,<br/>internal mode"]
+            subgraph AKS["AKS cluster (Proposal)"]
+                subgraph Pools["Node pools (Proposal)"]
+                    SYSP["System node pool"]
+                    X64P["Linux x64 node pool"]
+                    ARMP["Linux arm64 node pool"]
+                end
+                subgraph NsSub["Namespace submission (Proposal)"]
+                    SUB["Submission service"]
+                end
+                subgraph NsJob["Namespace compile-jobs (Proposal)"]
+                    JOB["Compile Job pods<br/>no inbound path"]
+                end
+                subgraph NsAgt["Namespace build-agents (Proposal)"]
+                    AGT["Build agents and<br/>self-hosted runners"]
+                end
+                NLA["Node log agent"]
+            end
+            subgraph PE["Private endpoints and private DNS zones (Proposal)"]
+                ACR[("ACR Premium<br/>layout images")]
+                BLOB[("Blob Storage<br/>inputs, outputs, manifests, status records, mirror")]
+                KV["Key Vault<br/>GitHub credential"]
+            end
+            FW["Azure Firewall,<br/>FQDN egress allowlist"]
+            MON["Azure Monitor<br/>and Log Analytics"]
+        end
+        DP["Delivery platform (separate from the bflat workload)"]
+    end
+    subgraph Z1["Z1 upstream (existing)"]
+        GP["GitHub Packages (existing)"]
+        GR["GitHub Releases (existing)"]
+        NUO["nuget.org (existing, assumption)"]
+        GHA["GitHub Actions service (existing)"]
+    end
+    CALL -->|"token request"| ENTRA
+    CALL -->|"HTTPS /v1"| APIM
+    APIM -->|"validated caller identity"| SUB
+    SUB -->|"Kubernetes API,<br/>Role on compile-jobs"| JOB
+    SUB -->|"manifests, status records"| BLOB
+    JOB -->|"stage and publish"| BLOB
+    JOB -->|"scheduled on"| X64P
+    JOB -->|"scheduled on"| ARMP
+    ACR -.->|"image pull by kubelet,<br/>node level"| JOB
+    JOB -.->|"container output<br/>on the node"| NLA
+    NLA --> MON
+    AGT -->|"workload identity"| KV
+    AGT -->|"push layout images"| ACR
+    AGT -->|"approved mirror content"| BLOB
+    AGT -->|"egress only via"| FW
+    FW -->|"allowlisted FQDNs"| GP
+    FW --> GR
+    FW --> NUO
+    FW --> GHA
+    CALL -.->|"conditional artifact read,<br/>R-35"| BLOB
+    %% Layout only: invisible links (~~~) draw nothing. They place the callers above
+    %% the virtual network, keep the node pools in one row, and put the firewall at the
+    %% bottom so its egress edges reach the Z1 upstream without crossing other nodes.
+    ENTRA ~~~ APIM
+    APIM ~~~ AGT
+    JOB ~~~ SYSP
+    MON ~~~ FW

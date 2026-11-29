@@ -1,4 +1,10 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+---
 %% context-view-target: Proposal (target architecture at a glance)
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
 flowchart LR
     subgraph Callers["Approved NYPA callers (Proposal)"]
         C1["Build client<br/>network path to be defined"]

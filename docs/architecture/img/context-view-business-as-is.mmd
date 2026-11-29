@@ -1,0 +1,48 @@
+%% context-view-business-as-is: observed in code
+%% Long labels are split with <br/> because mmdc fits the chart to its default 800 px width; one-line labels make the PNG unreadable.
+flowchart LR
+    subgraph Invokers["Invokers"]
+        DEV["Developers"]
+        SCR["Build scripts<br/>and CI steps"]
+    end
+
+    BF["bflat CLI<br/>build, build-il,<br/>--info"]
+
+    subgraph Outputs["Produced binaries"]
+        EXE["Native<br/>executables"]
+        SHL["Native shared<br/>libraries"]
+        EFI[".efi images<br/>UEFI with<br/>--stdlib:zero only"]
+    end
+
+    subgraph Platforms["Target platforms"]
+        WIN["Windows"]
+        LNX["Linux<br/>glibc or bionic"]
+        FW["UEFI firmware"]
+    end
+
+    FFI["Foreign callers<br/>through the<br/>C ABI (FFI)"]
+
+    subgraph Distribution["Distribution (existing)"]
+        MNT["Upstream<br/>maintainer<br/>sole release actor"]
+        REL["GitHub Releases<br/>tab (existing)"]
+        WG["winget (existing)"]
+    end
+
+    DEV -->|"invokes"| BF
+    SCR -->|"invokes"| BF
+
+    BF -->|"produces"| EXE
+    BF -->|"produces"| SHL
+    BF -->|"produces"| EFI
+
+    EXE -->|"runs on"| WIN
+    EXE -->|"runs on"| LNX
+    SHL -->|"loaded on"| WIN
+    SHL -->|"loaded on"| LNX
+    EFI -->|"booted by"| FW
+
+    FFI -->|"calls exported<br/>entry points"| SHL
+
+    MNT -->|"publishes<br/>release archives<br/>(CD mode)"| REL
+    REL -->|"download,<br/>unzip,<br/>add to PATH"| DEV
+    WG -->|"winget install<br/>bflat (Windows)"| DEV

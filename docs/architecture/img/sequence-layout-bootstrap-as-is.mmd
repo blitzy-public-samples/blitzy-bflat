@@ -1,0 +1,43 @@
+---
+config:
+  sequence:
+    useMaxWidth: false
+    wrap: true
+    width: 180
+---
+%% sequence-layout-bootstrap-as-is: observed in code
+%% The config above keeps the PNG at native width with wrapped labels, so the text stays legible
+sequenceDiagram
+    actor INV as Developer or CI step
+    participant MSB as MSBuild (dotnet build)
+    participant GP as GitHub Packages (existing)
+    participant NU as nuget.org (existing, assumption)
+    participant GR as GitHub Releases (existing)
+    participant CACHE as Download cache (DownloadCachePath)
+    participant SDKB as SDK-built bflat (RunCommand)
+    participant LAY as layouts folder per host
+    participant CI as CI workflow steps (cicd.yml)
+
+    INV->>MSB: dotnet build src/bflat/bflat.csproj -t:BuildLayouts
+    Note over MSB: BuildLayouts depends on the SDK Build
+    MSB->>GP: restore BFlat.Compiler (authenticated)
+    MSB->>NU: restore the other packages (assumption)
+    MSB->>GR: download runtime and blob ZIPs after CollectPackageReferences, only if a versioned ZIP is absent
+    GR-->>CACHE: release ZIPs, no checksum step
+    MSB->>SDKB: SDK Build compiles bflat to run on the .NET runtime
+    MSB->>SDKB: CreateCompilerLayout via BuildDependsOn extracts the SDK host's layout
+    Note over MSB,LAY: the declared per-host semaphore output is never created, so no host is skipped as up to date
+    loop each host: windows-x64, windows-arm64, linux-glibc-x64, linux-glibc-arm64
+        MSB->>GR: re-invoked per host: download, skipped while the versioned ZIPs are cached
+        MSB->>LAY: extract compiler, blobs, refs and libraries from the cache, guarded by semaphores
+        MSB->>SDKB: build @runbflat.rsp, self-compile for the host with --no-pie
+        SDKB-->>LAY: bflat or bflat.exe for the host
+        MSB->>LAY: create the uefi and windows x86 lib folders if absent
+        MSB->>SDKB: eight build-il --deterministic --stdlib:none runs in src/zerolib
+        SDKB-->>LAY: seven lib zerolib.dll files and ref/zerolib.dll
+    end
+    Note over INV,CI: CI only, after the build step
+    CI->>LAY: debloat each host's lib folder
+    CI->>LAY: split Linux symbols with llvm-objcopy from apt, move Windows PDBs
+    CI->>LAY: CD mode only, inject the release license
+    CI->>LAY: create archives, uploaded as workflow artifacts

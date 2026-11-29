@@ -1,0 +1,71 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+---
+%% security-zones-target: Proposal
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
+flowchart LR
+    subgraph Entry["Caller entry (Proposal)"]
+        CL["Approved NYPA callers<br/>connection method to be defined"]
+        EN["Microsoft Entra ID, NYPA tenant"]
+        GW["API Management, internal mode"]
+    end
+    subgraph Cl["AKS cluster (Proposal)"]
+        subgraph NsS["Namespace submission (Proposal)"]
+            SS["Submission service<br/>inbound only from API Management"]
+        end
+        %% Zone properties sit in the node label: a multi-line subgraph title renders over the node and is cut off.
+        subgraph Z3T["Z3 compile Job pods, namespace compile-jobs, no inbound path (Proposal)"]
+            JP["Stage, bflat, publish<br/>BFLAT_HOME fixed in the image, no caller-set environment<br/>bflat makes no network call<br/>no projected token for bflat, to be verified, R-36"]
+        end
+        subgraph Z2T["Z2 build-agents namespace, workload identity (Proposal)"]
+            BA["Build agents and self-hosted runners<br/>no inbound path"]
+        end
+        subgraph Node["Node level, outside pod network policy (Proposal)"]
+            KUB["kubelet image pull"]
+            NLA["Node log agent"]
+        end
+        KAS["Kubernetes API server<br/>endpoint access to be defined"]
+        DNS["Cluster DNS"]
+    end
+    subgraph Pe["Private endpoints (Proposal)"]
+        BL[("Blob Storage")]
+        AC[("ACR")]
+        KVT["Key Vault"]
+    end
+    FWT["Azure Firewall, FQDN allowlist (Proposal)"]
+    MO["Azure Monitor and Log Analytics (Proposal)"]
+    subgraph Z1T["Z1 upstream (existing)"]
+        U1["GitHub Packages"]
+        U2["GitHub Releases"]
+        U3["nuget.org (assumption)"]
+        U4["GitHub Actions service"]
+    end
+    subgraph Z4T["Z4 target execution (existing, unchanged, outside the cluster)"]
+        TE["Produced binaries on Windows, Linux and UEFI"]
+    end
+
+    CL -->|"token request"| EN
+    CL -->|"HTTPS, the only entry"| GW
+    GW -->|"validated caller identity"| SS
+    %% The submission service's egress is drawn in full so that this view agrees with the placement and exposure table.
+    SS -->|"cluster DNS"| DNS
+    SS -->|"Jobs and Pods, Role on compile-jobs"| KAS
+    SS -->|"token endpoint, workload identity"| EN
+    SS -->|"Blob private endpoint"| BL
+    JP -->|"cluster DNS"| DNS
+    JP -->|"token endpoint, workload identity"| EN
+    JP -->|"stage and publish only, not bflat"| BL
+    %% Connection edges point from the side that opens the connection: the kubelet opens the pull to the ACR private endpoint.
+    KUB -.->|"image pull, cluster pull identity, node-level path"| AC
+    KUB -.->|"starts the Job containers"| JP
+    JP -.->|"container output on the node"| NLA
+    NLA -.->|"node-level path, ingestion endpoints to be defined"| MO
+    BA -->|"workload identity"| KVT
+    BA -->|"push layout images"| AC
+    BA -->|"mirror content"| BL
+    BA -->|"egress only via"| FWT
+    FWT -->|"FQDN allowlist"| Z1T
+    CL -.->|"conditional Blob read, R-35"| BL
+    BL -.->|"produced binaries leave the cluster"| Z4T

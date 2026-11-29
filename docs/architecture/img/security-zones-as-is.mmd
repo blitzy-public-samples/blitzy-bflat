@@ -1,0 +1,46 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+    subGraphTitleMargin:
+      top: 4
+      bottom: 34
+---
+%% security-zones-as-is: observed in code
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility, and its subgraph title margin keeps each two-line zone title clear of the nodes below it.
+%% Z2 is declared before Z1 so that the layout keeps Z1 leftmost despite the upload edge back into Z1.
+%% Each zone sets direction LR so that its unlinked nodes share one rank, a column across the flow; direction TB would string them along the flow into one very wide row and press the two edge labels between Z1 and Z2 together.
+flowchart LR
+    subgraph Z2["Z2 Build host<br/>whoever controls the host controls every layout it builds"]
+        direction LR
+        Z2H["Contributor machine or<br/>ubuntu-latest runner"]
+        Z2N["NuGet configuration with<br/>a clear-text credential"]
+        Z2C["Download cache<br/>in obj/"]
+        Z2L["layouts/"]
+    end
+    subgraph Z1["Z1 GitHub-hosted services (existing)<br/>trusted through TLS and pinned version tags, content not checksum-verified"]
+        direction LR
+        Z1GP["GitHub Packages,<br/>bflattened feed"]
+        Z1REL["Releases of bflattened/runtime<br/>and bflattened/blobs"]
+        Z1NU["nuget.org"]
+        Z1ART["Actions artifact<br/>storage"]
+        Z1API["Releases API"]
+    end
+    subgraph Z3["Z3 Compiler workstation<br/>layout, environment and command line fully trusted, bflat runs with the invoking user's privileges"]
+        direction LR
+        Z3B["bflat process"]
+        Z3L["Layout<br/>ref/, lib/, bin/"]
+        Z3E["BFLAT_ variables,<br/>names only"]
+        Z3S["Sources and<br/>outputs"]
+    end
+    subgraph Z4["Z4 Target execution<br/>protected by the binary's hardening flags, executable's directory on the library search path"]
+        direction LR
+        Z4B["Produced executable,<br/>shared library or .efi image"]
+        Z4O["OS loader"]
+        Z4D["Libraries in the<br/>executable's directory"]
+        Z4F["UEFI firmware"]
+    end
+    Z1 -->|"package restore and release-asset downloads over TLS"| Z2
+    Z2 -->|"Actions artifact upload on every run,<br/>draft release and release assets in CD mode"| Z1
+    Z2 -->|"layout archive, via Actions artifacts or a release,<br/>unzipped onto PATH"| Z3
+    Z3 -->|"produced binary deployed and run"| Z4

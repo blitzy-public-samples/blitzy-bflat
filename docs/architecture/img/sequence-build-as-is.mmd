@@ -1,0 +1,44 @@
+%% sequence-build-as-is: observed in code
+%% C#35; is the entity code for the hash sign: a raw hash in a participant alias truncates the label.
+sequenceDiagram
+    actor INV as Invoker (shell, script or CI step)
+    participant CLI as bflat CLI host
+    participant FE as C#35; front end (Roslyn)
+    participant ENG as Native compilation engine
+    participant LLD as lld
+    participant OBJ as llvm-objcopy
+
+    INV->>CLI: bflat build with options and inputs
+    CLI->>ENG: parse, then invoke the build verb handler
+    ENG->>ENG: resolve options, target and inputs (no file list means every .cs under the current directory)
+    ENG->>FE: create the CSharpCompilation
+    FE-->>ENG: compilation
+    ENG->>FE: emit the IL assembly into memory
+    alt compile errors
+        FE-->>ENG: diagnostics
+        ENG-->>INV: error diagnostics on stderr, exit code 1
+    else emit succeeded
+        ENG->>ENG: memory-mapped hand-off to the type system
+        opt optimizing (the default, skipped with -O0 unless -Os or -Ot is given)
+            ENG->>ENG: IL scanner
+        end
+        ENG->>ENG: RyuJIT writes the object file beside the output
+        opt shared library (requested with --target, or inferred when there is no entry point)
+            ENG->>ENG: write the exports file (.def or .txt)
+        end
+        alt -c given
+            ENG-->>INV: exit code 0, intermediates kept
+        else link
+            ENG->>LLD: start and wait with no timeout
+            LLD-->>ENG: lld exit code
+            ENG->>ENG: best-effort deletion of the object and exports files
+            opt lld returned 0, Linux target, --separate-symbols
+                ENG->>OBJ: pass 1 --only-keep-debug
+                OBJ-->>ENG: pass 1 exit code, checked, a non-zero code is returned at once
+                ENG->>OBJ: pass 2 --strip-debug --strip-unneeded
+                ENG->>OBJ: pass 3 --add-gnu-debuglink
+                Note over ENG,OBJ: exit codes of passes 2 and 3 are discarded
+            end
+            ENG-->>INV: exit code, lld's or pass 1's
+        end
+    end

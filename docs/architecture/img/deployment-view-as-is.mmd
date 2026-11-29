@@ -1,4 +1,10 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+---
 %% deployment-view-as-is: observed in code
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
 flowchart TB
     subgraph WS["Developer workstation"]
         INST["Unzipped bflat archive on PATH<br/>bflat binary, ref/, lib/, bin/"]

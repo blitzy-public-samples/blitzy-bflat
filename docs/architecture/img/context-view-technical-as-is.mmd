@@ -1,0 +1,63 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+---
+%% context-view-technical-as-is: observed in code
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
+flowchart LR
+    subgraph Inputs["Compile inputs"]
+        ARGS["Command-line arguments<br/>and @file response files"]
+        ENV["Environment variables, names only<br/>BFLAT_HOME, BFLAT_LIB, BFLAT_LD,<br/>BFLAT_OBJCOPY, BFLAT_TIMINGS"]
+        SRC["C# sources<br/>every .cs under the current directory by default"]
+    end
+    BF["bflat process<br/>build, build-il, --info"]
+    subgraph Layout["Layout under BFLAT_HOME or the binary's directory"]
+        %% WindowsAPIs.txt (layout root, Windows targets) is not drawn: no repository source shows which archive supplies it, and the BuildLayouts edge would imply one.
+        REF["ref/ reference assemblies"]
+        LIB["lib/ per OS, architecture and libc<br/>target libraries"]
+        BIN["bin/ lld and llvm-objcopy"]
+        JIT["jitinterface_ plus architecture<br/>native library in the binary's directory,<br/>-m native only"]
+    end
+    subgraph Children["Child processes"]
+        LLD["lld<br/>waited on with no timeout"]
+        OBJ["llvm-objcopy<br/>Linux targets<br/>with --separate-symbols"]
+    end
+    LB["Package restore and BuildLayouts<br/>dotnet build -t:BuildLayouts<br/>on a contributor machine or the CI runner"]
+    subgraph Upstream["Build-time upstream services (existing)"]
+        GP["GitHub Packages (existing)<br/>BFlat.Compiler restore"]
+        GR["GitHub Releases (existing)<br/>21 pinned ZIPs"]
+        NU["nuget.org (existing, assumption)"]
+        GA["GitHub Actions (existing)<br/>ubuntu-latest runner"]
+    end
+    subgraph Produced["Produced binaries"]
+        OUT["Executable, shared library or .efi image"]
+    end
+    subgraph Targets["Run-time counterparts"]
+        W32["Win32 APIs"]
+        LSN["libSystem.Native with glibc or bionic"]
+        UFW["UEFI firmware"]
+        CABI["C-ABI callers"]
+    end
+    ARGS --> BF
+    ENV --> BF
+    SRC --> BF
+    BF -->|"references"| REF
+    BF -->|"library inputs"| LIB
+    BF -.->|"loads for -m native"| JIT
+    BIN -->|"provides"| LLD
+    BIN -->|"provides"| OBJ
+    LIB -->|"link libraries"| LLD
+    BF -->|"spawns"| LLD
+    BF -.->|"spawns after lld returns 0"| OBJ
+    LLD -->|"writes"| OUT
+    OBJ -.->|"splits debug info into .dwo"| OUT
+    OUT -->|"Windows targets"| W32
+    OUT -->|"Linux targets"| LSN
+    OUT -->|"UEFI targets"| UFW
+    OUT -->|"shared-library exports"| CABI
+    GA -->|"runs"| LB
+    LB -->|"package restore"| GP
+    LB -->|"release-asset download"| GR
+    LB -.->|"package restore (assumption)"| NU
+    LB -->|"extracts and self-compiles the layout"| Layout

@@ -1,0 +1,50 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+    wrappingWidth: 320
+---
+%% building-block-view-level2-target: Proposal
+%% useMaxWidth false keeps the PNG at the diagram's natural size, and wrappingWidth 320 keeps the explicit line breaks
+%% as the only ones (no break inside an endpoint path), so the fixed render command yields legible text.
+flowchart LR
+    APIM["API Management (Proposal)"]
+    subgraph Svc["Submission service, .NET 10, reachable only from API Management (Proposal)"]
+        EP["Endpoints<br/>POST /v1/compile-jobs<br/>GET /v1/compile-jobs/{jobId}<br/>GET /v1/compile-jobs/{jobId}/artifacts"]
+        VAL["Validation<br/>accepted target combinations,<br/>option shape rules and allowlist,<br/>allowlist values to be defined,<br/>caller storage scope,<br/>size limit to be defined"]
+        MAN["Manifest creation<br/>accepted .cs blob names,<br/>version IDs, sizes"]
+        JC["Job creation and reads<br/>namespace-scoped service account,<br/>Role on compile-jobs:<br/>create, get, list, watch, delete Jobs,<br/>get Pods"]
+        STA["Status records<br/>written before Job deletion"]
+        ART["Artifact listing"]
+    end
+    KAPI["Kubernetes API server (Proposal)"]
+    BLOB[("Blob Storage, private endpoint (Proposal)")]
+    subgraph Pod["Compile Job pod, one per request (Proposal)"]
+        STG["Stage init container<br/>copies exactly the<br/>manifest's blob versions"]
+        BFC["bflat, main container<br/>entry process<br/>service-owned options"]
+        LLDC["lld child process"]
+        OBJC["llvm-objcopy child process,<br/>when requested: Linux targets<br/>with --separate-symbols"]
+        WR[("emptyDir work root<br/>src/ and out/ only,<br/>read-only root filesystem<br/>elsewhere")]
+        PUB["Publish step<br/>mechanism to be defined, R-33<br/>publishable files only"]
+    end
+    APIM -->|"validated<br/>caller identity"| EP
+    EP -->|"submissions"| VAL
+    EP -->|"status reads"| STA
+    EP -->|"artifact reads"| ART
+    VAL -->|"lists input path<br/>and sizes"| BLOB
+    VAL -->|"admitted"| MAN
+    MAN -->|"manifest to<br/>control path"| BLOB
+    MAN --> JC
+    JC -->|"create Jobs, read<br/>Job and Pod status"| KAPI
+    JC --> STA
+    STA -->|"status records"| BLOB
+    ART -->|"lists output paths"| BLOB
+    KAPI -.->|"Pod created by<br/>the Job controller"| STG
+    BLOB -->|"manifest's<br/>source versions"| STG
+    STG -->|"writes src/"| WR
+    WR -->|"src/ as working<br/>directory"| BFC
+    BFC -->|"-o and intermediates<br/>in out/"| WR
+    BFC -->|"spawns"| LLDC
+    BFC -.->|"spawns after<br/>lld returns 0"| OBJC
+    WR -->|"publishable files<br/>from out/"| PUB
+    PUB -->|"Job's output path"| BLOB

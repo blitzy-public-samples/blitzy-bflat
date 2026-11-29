@@ -1,0 +1,50 @@
+---
+config:
+  sequence:
+    useMaxWidth: false
+    wrap: true
+---
+%% sequence-cd-release-target: Proposal
+%% Natural width and wrapped labels keep the twelve lanes legible. With the defaults the PNG is scaled down to 800 px wide.
+%% Trigger and approver are boxes, not stick figures, because stick-figure labels overlap the first note and are clipped at the image edge.
+sequenceDiagram
+    participant TR as Trigger, to be defined (Proposal)
+    participant RP as Self-hosted runner pod on AKS (Proposal)
+    participant MJ as Mirror job on a build agent (Proposal)
+    participant KV as Key Vault through workload identity (Proposal)
+    participant FW as Azure Firewall FQDN allowlist (Proposal)
+    participant UP as Z1 upstream services (existing)
+    participant Q as Quarantine path (Proposal)
+    participant AP as NYPA approver (Proposal)
+    participant MON as Azure Monitor alerting (Proposal)
+    participant BM as Private Blob mirror (Proposal)
+    participant BA as Build agent (Proposal)
+    participant ACR as ACR, layout images only (Proposal)
+    Note over TR,ACR: Proposal, design only and not built, infrastructure deployed with Bicep
+    TR->>RP: start the CD flow
+    RP->>MJ: run the mirror job
+    MJ->>KV: read the GitHub credential
+    KV-->>MJ: credential with package read access, its supply to NuGet without a persisted clear-text file to be defined, R-39
+    MJ->>FW: egress only through the allowlist, hosts to be verified, R-40
+    FW->>UP: package restore of the whole resolved dependency closure, authenticated with the GitHub credential, collection mechanism to be defined, R-9
+    FW->>UP: download of the 21 release ZIPs
+    UP-->>Q: packages and ZIPs into quarantine
+    MJ->>Q: compute SHA-256 digests
+    alt first promotion of a version
+        MJ->>AP: review request, upstream digests or signatures compared where published, R-28
+        AP->>Q: review the quarantined content
+        AP-->>MJ: approval, SHA-256 digests recorded under change control
+    else later run
+        MJ->>MJ: compare digests with the approved record
+    end
+    alt digest mismatch with the approved record
+        MJ->>MON: raise an alert
+        Note over MJ,Q: promotion stops, content stays in quarantine, BuildLayouts does not run
+    else digests match or first promotion approved
+        MJ->>BM: promote ZIPs and packages
+        BA->>BM: fetch approved content
+        BA->>BA: re-verify digests, stage ZIPs under the versioned DownloadCachePath names and packages in a local NuGet folder
+        BA->>BA: run the unchanged BuildLayouts, restore only from that folder through an agent-side NuGet configuration outside the repository, no upstream download
+        BA->>BA: run debloat
+        BA->>ACR: push one layout image per host and bflat version
+    end

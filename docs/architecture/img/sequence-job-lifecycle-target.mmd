@@ -1,0 +1,125 @@
+---
+config:
+  sequence:
+    useMaxWidth: false
+    wrap: true
+---
+%% sequence-job-lifecycle-target: Proposal
+%% Natural size and wrapped text keep the PNG legible under the fixed render recipe, which sets no width
+sequenceDiagram
+    actor C as Approved caller (Proposal)
+    participant E as Microsoft Entra ID (Proposal)
+    participant G as API Management (Proposal)
+    participant S as Submission service (Proposal)
+    participant K as Kubernetes API (Proposal)
+    box Compile Job pod (Proposal)
+        participant ST as Stage init container (Proposal)
+        participant BF as bflat main container (Proposal)
+        participant PU as Publish step, R-33 (Proposal)
+    end
+    participant B as Blob Storage (Proposal)
+
+    Note over C,B: Proposal, design only, not built
+
+    C->>E: token request
+    E-->>C: OAuth 2.0 bearer access with role claims
+    C->>G: POST /v1/compile-jobs with sourceUri, targetOs, targetArch, optional libc and options
+    alt token missing or invalid
+        G-->>C: 401 with error body
+    else role compile.submit missing
+        G-->>C: 403 with error body
+    else per-caller rate limit exceeded, limit to be defined
+        G-->>C: 429 with Retry-After and error body
+    else accepted by the gateway
+        G->>S: request with validated tid and oid
+        alt unsupported target combination or option outside the allowlist
+            S-->>C: 400 with error body, through API Management
+        else sourceUri outside the caller's storage scope
+            S-->>C: 403 with error body
+        else sourceUri inside the caller's storage scope
+            S->>B: list .cs blobs under sourceUri, sum sizes
+            alt a blob name would leave src/ after normalisation
+                S-->>C: 403 with error body
+            else sources larger than the limit, to be defined
+                S-->>C: 413 with error body
+            else empty source set
+                S-->>C: response not defined by the contract, R-34
+            else admitted
+                S->>B: write the manifest of blob names, version IDs and sizes
+                S->>K: create Job, backoffLimit 0, restart policy Never, activeDeadlineSeconds to be defined
+                alt the cluster cannot create the Job
+                    S-->>C: 503 with error body
+                else Job created
+                    S-->>C: 202 Accepted with jobId, state Queued, statusUrl
+                end
+            end
+        end
+    end
+
+    S->>K: watch Jobs and list the namespace periodically
+    Note over S,K: state derived from Job conditions and bflat container state, first match wins
+    Note over K,PU: the Job sets BFLAT_HOME and BFLAT_TIMINGS, names only, callers set no environment
+    Note over K,ST: state Queued during scheduling, image pull and staging, deadline counted from Job start
+    alt deadline reached before bflat starts
+        K-->>S: DeadlineExceeded, state TimedOut, no exitCode
+    else Pod started, staging ends before the deadline
+        K->>ST: Pod created by the Job controller
+        ST->>B: read exactly the manifest's blob versions with the Job's read identity
+        alt missing version or size mismatch
+            K-->>S: staging failed, state Failed without exitCode
+        else staged into src/
+            ST->>BF: init container done, bflat starts, writes into out/
+            K-->>S: bflat container started, state Running, startedAt
+            alt deadline while bflat runs
+                K-->>S: DeadlineExceeded, state TimedOut, no exitCode
+            else bflat exits non-zero
+                K-->>S: state Failed with exitCode
+            else container terminated without a process exit, for example OOMKilled
+                K-->>S: state Failed without exitCode
+            else bflat exits 0
+                BF->>PU: publishable files from out/
+                PU->>B: write the Job's output path, mechanism R-33
+                alt deadline during publication
+                    K-->>S: DeadlineExceeded, state TimedOut with the genuine exitCode
+                else publication fails
+                    K-->>S: state Failed with exitCode 0, artifacts may be partial
+                else publication completes
+                    K-->>S: state Succeeded
+                end
+            end
+        end
+    end
+
+    S->>B: write the terminal status record with jobId, owner, state, exitCode, timestamps, artifact list
+    S->>K: delete the Job only after the record is written
+    Note over S,K: a failed record write keeps the Job and is retried, backstop ttlSecondsAfterFinished to be defined, R-37
+
+    Note over S,B: reads use the status record, or the live Job before a record exists
+    Note over C,G: rate limiting of the GET endpoints is unresolved, R-34
+    C->>G: GET /v1/compile-jobs/{jobId}
+    alt token missing or invalid
+        G-->>C: 401 with error body
+    else role compile.read missing
+        G-->>C: 403 with error body
+    else accepted by the gateway
+        G->>S: request with validated tid and oid
+        alt unknown jobId or another caller's Job
+            S-->>C: 404 unknown jobId
+        else caller is the recorded owner
+            S-->>C: 200 with jobId, state, exitCode when bflat exited, startedAt when bflat started, finishedAt once terminal
+        end
+    end
+    C->>G: GET /v1/compile-jobs/{jobId}/artifacts
+    alt token missing or invalid, or role compile.read missing
+        G-->>C: 401 or 403 with error body
+    else accepted by the gateway
+        G->>S: request with validated tid and oid
+        alt unknown jobId or another caller's Job
+            S-->>C: 404 unknown jobId
+        else not yet in a terminal state
+            S-->>C: 409 with error body
+        else terminal
+            S-->>C: 200 with an array of name, kind (binary, dwo, diagnostics), blobUri, sizeBytes
+        end
+    end
+    Note over C,B: reading blobUri directly is conditional, R-35
