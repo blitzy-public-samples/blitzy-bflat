@@ -3,48 +3,68 @@ config:
   flowchart:
     useMaxWidth: false
     wrappingWidth: 320
+    rankSpacing: 120
 ---
 %% building-block-view-level2-target: Proposal
-%% useMaxWidth false keeps the PNG at the diagram's natural size, and wrappingWidth 320 keeps the explicit line breaks
-%% as the only ones (no break inside an endpoint path), so the fixed render command yields legible text.
+%% useMaxWidth false keeps the PNG at the diagram's natural size. Labels carry no HTML breaks: node text wraps natively
+%% at wrappingWidth 320 and edge text at Mermaid's default edge-label width. Markdown-string labels break lines only after
+%% a node's title, between endpoints and before an option that native wrapping would split at its hyphen, so no endpoint
+%% path or option name is split and the fixed render command yields legible text. rankSpacing 120 keeps every edge label
+%% clear of the nodes beside it.
 flowchart LR
     APIM["API Management (Proposal)"]
     subgraph Svc["Submission service, .NET 10, reachable only from API Management (Proposal)"]
-        EP["Endpoints<br/>POST /v1/compile-jobs<br/>GET /v1/compile-jobs/{jobId}<br/>GET /v1/compile-jobs/{jobId}/artifacts"]
-        VAL["Validation<br/>accepted target combinations,<br/>option shape rules and allowlist,<br/>allowlist values to be defined,<br/>caller storage scope,<br/>size limit to be defined"]
-        MAN["Manifest creation<br/>accepted .cs blob names,<br/>version IDs, sizes"]
-        JC["Job creation and reads<br/>namespace-scoped service account,<br/>Role on compile-jobs:<br/>create, get, list, watch, delete Jobs,<br/>get Pods"]
-        STA["Status records<br/>written before Job deletion"]
-        ART["Artifact listing"]
+        EP["`Endpoints
+        POST /v1/compile-jobs
+        GET /v1/compile-jobs/{jobId}
+        GET /v1/compile-jobs/{jobId}/artifacts`"]
+        VAL["`Validation
+        accepted target combinations, option shape rules and allowlist, allowlist values to be defined, caller storage scope, size limit to be defined`"]
+        MAN["`Manifest creation
+        accepted .cs blob names, version IDs, sizes, written to a protected control path`"]
+        JC["`Job creation and reads
+        namespace-scoped service account, Role on compile-jobs: create, get, list, watch, delete Jobs, get Pods. Pod discovery and attempt association are open prerequisites, R-32, R-36`"]
+        STA["`Status records
+        written before Job deletion. Status and artifact reads resolve owner and state from the record, or the live Job before a record exists, against the validated caller (tid, oid). Unknown jobId or another caller's Job: 404 unknown jobId with error body`"]
+        ART["`Artifact listing
+        409 with error body until the state is terminal, then only the files actually published`"]
     end
     KAPI["Kubernetes API server (Proposal)"]
     BLOB[("Blob Storage, private endpoint (Proposal)")]
-    subgraph Pod["Compile Job pod, one per request (Proposal)"]
-        STG["Stage init container<br/>copies exactly the<br/>manifest's blob versions"]
-        BFC["bflat, main container<br/>entry process<br/>service-owned options"]
+    subgraph Pod["Compile Job pod, one Pod attempt of the Job created per accepted request (Proposal)"]
+        STG["`Stage init container
+        copies exactly the manifest's blob versions`"]
+        BFC["`bflat, main container entry process
+        service-owned options`"]
         LLDC["lld child process"]
-        OBJC["llvm-objcopy child process,<br/>when requested: Linux targets<br/>with --separate-symbols"]
-        WR[("emptyDir work root<br/>src/ and out/ only,<br/>read-only root filesystem<br/>elsewhere")]
-        PUB["Publish step<br/>mechanism to be defined, R-33<br/>publishable files only"]
+        OBJC["`llvm-objcopy child process
+        when requested: Linux targets
+        with --separate-symbols`"]
+        WR[("`emptyDir work root
+        src/ and out/ only, read-only root filesystem elsewhere`")]
+        PUB["`Publish step
+        mechanism to be defined, R-33, publishable files only`"]
     end
-    APIM -->|"validated<br/>caller identity"| EP
+    APIM -->|"validated caller identity"| EP
     EP -->|"submissions"| VAL
-    EP -->|"status reads"| STA
-    EP -->|"artifact reads"| ART
-    VAL -->|"lists input path<br/>and sizes"| BLOB
+    EP -->|"status and artifact reads"| STA
+    STA -->|"live Job before a record exists"| JC
+    STA -->|"owner matches, artifact reads"| ART
+    VAL -->|"lists input path and sizes"| BLOB
     VAL -->|"admitted"| MAN
-    MAN -->|"manifest to<br/>control path"| BLOB
+    MAN -->|"manifest to control path"| BLOB
     MAN --> JC
-    JC -->|"create Jobs, read<br/>Job and Pod status"| KAPI
-    JC --> STA
-    STA -->|"status records"| BLOB
+    JC -->|"create Jobs, read Job status, read Pod status after Pod discovery, open"| KAPI
+    JC -->|"terminal state for the record"| STA
+    STA -->|"writes status records and reads them back, not source contents, read access open, R-36, R-37"| BLOB
     ART -->|"lists output paths"| BLOB
-    KAPI -.->|"Pod created by<br/>the Job controller"| STG
-    BLOB -->|"manifest's<br/>source versions"| STG
+    KAPI -.->|"Pod created by the Job controller"| STG
+    BLOB -->|"manifest's source versions, Job read identity"| STG
+    BLOB -.->|"this Job's manifest: authorised read or trusted delivery path, mechanism to be defined, R-36"| STG
     STG -->|"writes src/"| WR
-    WR -->|"src/ as working<br/>directory"| BFC
-    BFC -->|"-o and intermediates<br/>in out/"| WR
+    WR -->|"src/ as working directory"| BFC
+    BFC -->|"-o and intermediates in out/"| WR
     BFC -->|"spawns"| LLDC
-    BFC -.->|"spawns after<br/>lld returns 0"| OBJC
-    WR -->|"publishable files<br/>from out/"| PUB
+    BFC -.->|"spawns after lld returns 0"| OBJC
+    WR -->|"publishable files from out/"| PUB
     PUB -->|"Job's output path"| BLOB

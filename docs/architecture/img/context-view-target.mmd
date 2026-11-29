@@ -1,10 +1,17 @@
 ---
 config:
+  layout: elk
+  elk:
+    mergeEdges: false
+    nodePlacementStrategy: NETWORK_SIMPLEX
+  themeVariables:
+    fontSize: 15px
   flowchart:
     useMaxWidth: false
+    wrappingWidth: 300
 ---
 %% context-view-target: Proposal (target architecture at a glance)
-%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
+%% The config above is render configuration only, not diagram content: useMaxWidth false keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility; the ELK layout with unmerged edges routes every edge to its own endpoints without passing behind another box; the 15px font with a 300px wrapping width keeps every label, including "conditional artifact read, R-35", from being split at a hyphen
 flowchart LR
     subgraph Callers["Approved NYPA callers (Proposal)"]
         C1["Build client<br/>network path to be defined"]
@@ -56,7 +63,4 @@ flowchart LR
     F1 --> U3
     B1 -->|"approved ZIPs and packages"| ST
     B1 -->|"push layout images"| R1
-    C1 -.->|"conditional artifact read,<br/>R-35"| ST
-    %% Invisible links, which draw nothing: without them the layout runs the build agents' egress edge through ACR and the firewall's upstream edges through the other upstream nodes, which reads as paths the design does not have. The break before R-35 stops the automatic wrap from splitting the identifier
-    U1 ~~~ U2 ~~~ U3
-    F1 ~~~ R1
+    C1 -.->|"conditional artifact read, R-35"| ST

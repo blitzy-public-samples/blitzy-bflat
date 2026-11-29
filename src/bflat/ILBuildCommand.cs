@@ -42,10 +42,10 @@ using Internal.TypeSystem;
 /// makes a console application, and anything else makes a library [src/bflat/ILBuildCommand.cs:L176-239]. <c>BFLAT</c>
 /// is appended to the given symbols [src/bflat/ILBuildCommand.cs:L184-187]. Every reference is loaded from its file,
 /// and the language version is parsed next: an unrecognised value throws <see cref="System.Exception"/> before any
-/// source file is read [src/bflat/ILBuildCommand.cs:L189-196]. Each syntax tree carries the source's absolute path, a
-/// relative path being resolved against the current directory, so emitted debug information records absolute paths
-/// (TS-20) [src/bflat/ILBuildCommand.cs:L198-210]. Unsafe code is allowed, and the compilation is deterministic only
-/// when the caller requests it [src/bflat/ILBuildCommand.cs:L241-246].
+/// source file is read [src/bflat/ILBuildCommand.cs:L189-196]. A source path that is not rooted is resolved against
+/// the current directory, a rooted one is kept as given, and the syntax tree carries the resulting path (TS-20)
+/// [src/bflat/ILBuildCommand.cs:L206-209]. Unsafe code is allowed, and the compilation is deterministic only when the
+/// caller requests it [src/bflat/ILBuildCommand.cs:L241-246].
 /// </remarks>
 internal class ILBuildCommand : CommandBase
 {
@@ -61,8 +61,9 @@ internal class ILBuildCommand : CommandBase
     /// [src/bflat/ILBuildCommand.cs:L42-57].</returns>
     /// <remarks>
     /// The shared option instances are the ones <c>build</c> also registers [src/bflat/BuildCommand.cs:L93-132].
-    /// <c>--verbose</c> is declared but never read by <see cref="Handle"/> (TS-10) [src/bflat/ILBuildCommand.cs:L49],
-    /// [src/bflat/ILBuildCommand.cs:L62-129].
+    /// <c>--verbose</c> is registered [src/bflat/ILBuildCommand.cs:L49] but never read by <see cref="Handle"/>
+    /// (TS-10): no other line of the file refers to the option
+    /// [`git grep -n -e VerbosityOption --and --not -e "CommonOptions.VerbosityOption,$" 5c2a614 -- src/bflat/ILBuildCommand.cs`: no match].
     /// </remarks>
     public static Command Create()
     {
@@ -87,18 +88,22 @@ internal class ILBuildCommand : CommandBase
     }
 
     /// <summary>
-    /// Compiles the sources named on the <c>build-il</c> command line and writes the IL assembly.
+    /// Compiles the C# sources named on the <c>build-il</c> command line, or every file matching <c>*.cs</c> under the
+    /// current directory and its subdirectories when none is named [src/bflat/ILBuildCommand.cs:L64-65],
+    /// [src/bflat/CommonOptions.cs:L91-97], and writes the IL assembly [src/bflat/ILBuildCommand.cs:L102-105].
     /// </summary>
     /// <param name="result">The parsed <c>build-il</c> command line.</param>
-    /// <returns>0 on success; 1 on compile errors.</returns>
+    /// <returns>0 on success; 1 on compile errors [src/bflat/ILBuildCommand.cs:L107-128].</returns>
     /// <exception cref="System.Exception">Thrown by the private compilation factory when <c>--langversion</c> is not
     /// recognised [src/bflat/ILBuildCommand.cs:L193-196].</exception>
     /// <remarks>
     /// <c>-O</c> selects <see cref="OptimizationLevel.Release"/>, otherwise <see cref="OptimizationLevel.Debug"/>
     /// [src/bflat/ILBuildCommand.cs:L71]. The compilation is deterministic only with <c>--deterministic</c>
-    /// [src/bflat/ILBuildCommand.cs:L79-84]. Only <c>BFLAT</c> and the <c>-d</c> symbols are predefined, with no OS,
-    /// architecture or <c>DEBUG</c> symbol (TS-6) [src/bflat/ILBuildCommand.cs:L80-84],
-    /// [src/bflat/ILBuildCommand.cs:L184-187]. A portable PDB is embedded unless <c>--no-debug-info</c> is given
+    /// [src/bflat/ILBuildCommand.cs:L79-84]. <c>BFLAT</c> is the only symbol added automatically, appended to the
+    /// <c>-d</c> symbols [src/bflat/ILBuildCommand.cs:L184-187]. The <c>-d</c> symbols are passed on as given, so an
+    /// OS, architecture or <c>DEBUG</c> symbol is predefined only when <c>-d</c> names it (TS-6)
+    /// [src/bflat/CommonOptions.cs:L52-54], [src/bflat/ILBuildCommand.cs:L66], [src/bflat/ILBuildCommand.cs:L80-84].
+    /// A portable PDB is embedded unless <c>--no-debug-info</c> is given
     /// [src/bflat/ILBuildCommand.cs:L86-88]. The assembly name is the output file name without its extension
     /// [src/bflat/ILBuildCommand.cs:L73-80], [src/bflat/ILBuildCommand.cs:L96]. Without <c>-o</c>, the output is the
     /// <see cref="CommonOptions.GetOutputFileNameWithoutSuffix"/> path plus <c>.dll</c> for a library
@@ -181,17 +186,30 @@ internal class ILBuildCommand : CommandBase
     /// Creates the Roslyn compilation of a native build's sources, with the target's architecture and OS symbols
     /// predefined; <c>build</c> calls it [src/bflat/BuildCommand.cs:L225-234].
     /// </summary>
-    /// <param name="moduleName">The compilation's assembly name.</param>
-    /// <param name="inputFiles">Paths of the C# source files to parse.</param>
-    /// <param name="references">Paths of the reference assemblies, each loaded from its file.</param>
+    /// <param name="moduleName">The compilation's assembly name [src/bflat/ILBuildCommand.cs:L159],
+    /// [src/bflat/ILBuildCommand.cs:L246].</param>
+    /// <param name="inputFiles">Paths of the C# source files, each opened and parsed into one syntax tree
+    /// [src/bflat/ILBuildCommand.cs:L159], [src/bflat/ILBuildCommand.cs:L198-209].</param>
+    /// <param name="references">Paths of the reference assemblies, each loaded from its file
+    /// [src/bflat/ILBuildCommand.cs:L159], [src/bflat/ILBuildCommand.cs:L189-191].</param>
     /// <param name="userDefines">The caller's conditional compilation symbols; <c>build</c> passes those given with
     /// <c>-d</c> [src/bflat/BuildCommand.cs:L167].</param>
-    /// <param name="optimizationLevel">The Roslyn optimization level.</param>
-    /// <param name="buildTargetType">The requested output kind, or 0 to infer it from the sources.</param>
-    /// <param name="arch">The target architecture, which selects the architecture symbol.</param>
-    /// <param name="os">The target operating system, which selects the OS symbol.</param>
-    /// <param name="languageVersion">The <c>--langversion</c> text, or null when the option is not given.</param>
-    /// <returns>The configured <see cref="CSharpCompilation"/>; nothing is emitted.</returns>
+    /// <param name="optimizationLevel">The Roslyn optimization level of the compilation options
+    /// [src/bflat/ILBuildCommand.cs:L159-160], [src/bflat/ILBuildCommand.cs:L244].</param>
+    /// <param name="buildTargetType">The requested output kind: <see cref="BuildTargetType.Shared"/>,
+    /// <see cref="BuildTargetType.WinExe"/> or <see cref="BuildTargetType.Exe"/>; any other value, such as 0, leaves
+    /// the kind to be inferred from the sources [src/bflat/ILBuildCommand.cs:L161],
+    /// [src/bflat/ILBuildCommand.cs:L176-182], [src/bflat/ILBuildCommand.cs:L212-239].</param>
+    /// <param name="arch">The target architecture, which selects the architecture symbol
+    /// [src/bflat/ILBuildCommand.cs:L144-150].</param>
+    /// <param name="os">The target operating system, which selects the OS symbol
+    /// [src/bflat/ILBuildCommand.cs:L151-156].</param>
+    /// <param name="languageVersion">The C# language version as text, parsed before any source file is read
+    /// [src/bflat/ILBuildCommand.cs:L163], [src/bflat/ILBuildCommand.cs:L193-196]; <c>build</c> passes the
+    /// <c>--langversion</c> value [src/bflat/BuildCommand.cs:L234].</param>
+    /// <returns>The <see cref="CSharpCompilation"/> that the private factory creates from the parsed syntax trees, the
+    /// loaded references and the compilation options [src/bflat/ILBuildCommand.cs:L159-163],
+    /// [src/bflat/ILBuildCommand.cs:L241-246]; <c>build</c> emits it [src/bflat/BuildCommand.cs:L257].</returns>
     /// <exception cref="System.Runtime.CompilerServices.SwitchExpressionException">Thrown when <paramref name="arch"/>
     /// is not <c>X86</c>, <c>X64</c>, <c>ARM</c> or <c>ARM64</c>, or <paramref name="os"/> is not <c>Windows</c>,
     /// <c>Linux</c> or <c>UEFI</c>, for example <c>TargetOS.Unknown</c>: neither switch has a default arm, and warning
@@ -203,7 +221,7 @@ internal class ILBuildCommand : CommandBase
     /// The architecture symbol (<c>X86</c>, <c>X64</c>, <c>ARM</c> or <c>ARM64</c>) and the OS symbol (<c>WINDOWS</c>,
     /// <c>LINUX</c> or <c>UEFI</c>) follow <paramref name="userDefines"/> [src/bflat/ILBuildCommand.cs:L142-157], and
     /// the private factory appends <c>BFLAT</c> [src/bflat/ILBuildCommand.cs:L184-187]. The compilation is always
-    /// deterministic [src/bflat/ILBuildCommand.cs:L162]. Output-kind inference, unsafe code and absolute source paths
+    /// deterministic [src/bflat/ILBuildCommand.cs:L162]. Output-kind inference, unsafe code and source-path handling
     /// are as described on <see cref="ILBuildCommand"/>.
     /// </remarks>
     public static CSharpCompilation CreateCompilation(

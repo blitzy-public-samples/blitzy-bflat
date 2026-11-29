@@ -20,20 +20,26 @@ using System.Runtime.InteropServices;
 namespace Internal.Runtime.CompilerHelpers
 {
     /// <summary>
-    /// Resolves a lazily bound P/Invoke on its first call by loading the native module and looking up the symbol, then
-    /// caches both results in the fixup cells.
+    /// Resolves the native address for a <see cref="MethodFixupCell"/> and returns a non-default cached
+    /// <see cref="MethodFixupCell.Target"/> directly
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L24-30]. Otherwise the slow path, with the
+    /// <c>WINDOWS</c> or <c>LINUX</c> symbol, loads the module only when the module cell has no handle
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L34-49], then looks up the symbol, stores the
+    /// result in the method cell and returns it, failing fast when the load or the lookup yields zero
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L52-67].
     /// </summary>
     /// <remarks>
     /// <para>The private <c>ResolvePInvoke</c> returns a non-default cached <see cref="MethodFixupCell.Target"/>
     /// without further work [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L24-30].</para>
     /// <para>Otherwise the private <c>ResolvePInvokeSlow</c> takes the module cell from
     /// <see cref="MethodFixupCell.Module"/> [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L34]. If
-    /// its <see cref="ModuleFixupCell.Handle"/> is unset, it loads the module named by
-    /// <see cref="ModuleFixupCell.ModuleName"/> and stores the handle
+    /// its <see cref="ModuleFixupCell.Handle"/> is unset, it loads, with the <c>WINDOWS</c> or <c>LINUX</c> symbol, the
+    /// module named by <see cref="ModuleFixupCell.ModuleName"/> and stores the handle
     /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35-47]; a handle still unset after that calls
     /// <c>Environment.FailFast(null)</c> [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L48-49]. It
-    /// then looks up the symbol named by <see cref="MethodFixupCell.MethodName"/> in that module, stores the result in
-    /// the cell's Target and returns it [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L52-62],
+    /// then looks up the symbol named by <see cref="MethodFixupCell.MethodName"/> in that module, again only with the
+    /// <c>WINDOWS</c> or <c>LINUX</c> symbol, stores the result in the cell's Target and returns it
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L52-62],
     /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L67]; a default result calls
     /// <c>Environment.FailFast(null)</c>
     /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L64-65].</para>
@@ -48,15 +54,24 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L45],
     /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L55],
     /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L60].</para>
-    /// <para>There is no UEFI branch. ZeroLib's UEFI builds define <c>UEFI</c>, not <c>WINDOWS</c> or <c>LINUX</c>
-    /// [src/bflat/bflat.csproj:L244], [src/bflat/bflat.csproj:L246], so no loader call is compiled, the module handle
-    /// is never set, and a resolution that reaches the slow path with an unset handle fails fast
-    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35-49].</para>
-    /// <para>The cells are read and written without synchronisation
+    /// <para>There is no UEFI branch. The load and the lookup are compiled only with the <c>WINDOWS</c> or <c>LINUX</c>
+    /// symbol [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L37-47],
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L52-62], and ZeroLib's UEFI builds define
+    /// <c>UEFI</c>, not <c>WINDOWS</c> or <c>LINUX</c> [src/bflat/bflat.csproj:L244], [src/bflat/bflat.csproj:L246],
+    /// so on UEFI the helper writes neither cell and an unset handle stays unset. A non-default cached
+    /// <see cref="MethodFixupCell.Target"/> is still returned by the fast path without reaching either guard
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-27]. On the slow path an unset handle fails
+    /// fast at the first guard [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35],
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L48-49]; a handle already present in the module
+    /// cell passes that guard, and the method cell's Target, which the helper did not set and which was zero on entry
+    /// to the slow path [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-29], fails fast at the
+    /// second guard [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L64-65].</para>
+    /// <para>The cells are read without synchronisation
     /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-27],
-    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35-38],
-    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L43],
-    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L53-58], so resolution is not guaranteed to
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35] and, only with the <c>WINDOWS</c> or
+    /// <c>LINUX</c> symbol, written without it
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L37-47],
+    /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L52-62], so resolution is not guaranteed to
     /// happen only once.</para>
     /// <para>Only the name is passed to the loader, with no search-path argument
     /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L38],
@@ -124,13 +139,17 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Fixup cell for one native module, holding the module name and the module's cached loader handle.
+        /// Fixup cell for one native module, whose handle the slow path reads and, with the <c>WINDOWS</c> or
+        /// <c>LINUX</c> symbol, sets from the loader result for its module name when the handle is zero
+        /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L34-46]. It declares the handle and the name
+        /// pointer first, followed by two further fields
+        /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L70-77].
         /// </summary>
         /// <remarks>
         /// <para>Sequential layout fixes the declared field order
         /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L70-77].</para>
-        /// <para>ZeroLib reads and writes <see cref="ModuleFixupCell.Handle"/> and only reads
-        /// <see cref="ModuleFixupCell.ModuleName"/>
+        /// <para>ZeroLib reads <see cref="ModuleFixupCell.Handle"/> and, only with the <c>WINDOWS</c> or <c>LINUX</c>
+        /// symbol, writes it and reads <see cref="ModuleFixupCell.ModuleName"/>
         /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35-48]. The two later fields are never
         /// read: this file only declares them [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L75-76],
         /// and no other file under <c>src</c> names them
@@ -148,17 +167,18 @@ namespace Internal.Runtime.CompilerHelpers
         internal struct ModuleFixupCell
         {
             /// <summary>
-            /// The module's cached loader handle; zero means the module is not loaded yet, and the first resolution
-            /// that reaches this cell then loads it and stores the handle
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35-38],
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L43].
+            /// The module's cached loader handle; zero means this cell holds no cached handle
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35].
             /// </summary>
             /// <remarks>
-            /// It is written without locking [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L38],
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L43]. A handle still zero after the load
-            /// attempt fails fast [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L48-49]. Once set, it
-            /// is reused and passed to the symbol lookup
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35],
+            /// When the slow path finds it zero, it attempts a load and stores the result here without locking, but
+            /// only with the <c>WINDOWS</c> or <c>LINUX</c> symbol
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L37-47]; ZeroLib's UEFI builds define
+            /// neither [src/bflat/bflat.csproj:L244], [src/bflat/bflat.csproj:L246], so no load is compiled there. A
+            /// value still zero afterwards, from a failed load or because no load ran, fails fast
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L48-49]. A non-zero value is not
+            /// reloaded [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35] and, with the
+            /// <c>WINDOWS</c> or <c>LINUX</c> symbol, is passed to the symbol lookup
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L53],
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L58].
             /// </remarks>
@@ -168,7 +188,10 @@ namespace Internal.Runtime.CompilerHelpers
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L38],
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L41],
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L43],
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L46]; ZeroLib only reads it.
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L46], a call compiled only with the
+            /// <c>WINDOWS</c> or <c>LINUX</c> symbol
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L37-47]; ZeroLib only reads it, and only
+            /// in that call.
             /// </summary>
             public IntPtr ModuleName;
             public IntPtr CallingAssemblyType;
@@ -176,8 +199,13 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Fixup cell for one lazily bound P/Invoke, holding the resolved address, the symbol name and the link to its
-        /// module cell.
+        /// Fixup cell for one native symbol: the private <c>ResolvePInvoke</c> returns its non-default target directly
+        /// and otherwise passes the cell to the slow path
+        /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L24-30], which, with the <c>WINDOWS</c> or
+        /// <c>LINUX</c> symbol, stores in the target the result of looking up the cell's symbol name with the linked
+        /// module cell's handle [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L52-58]. It declares
+        /// the target, the name pointer, the module-cell link and a private <c>Flags</c> field in that order
+        /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L79-86].
         /// </summary>
         /// <remarks>
         /// <para>Its address is the argument of the private <c>ResolvePInvoke</c>
@@ -196,16 +224,17 @@ namespace Internal.Runtime.CompilerHelpers
         internal struct MethodFixupCell
         {
             /// <summary>
-            /// The resolved native address of the symbol; zero means not resolved yet
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-27],
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L53],
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L58].
+            /// The cached native address of the symbol; zero means the cell holds no usable cached target
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-27].
             /// </summary>
             /// <remarks>
-            /// It is written without locking [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L53],
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L58]. A zero lookup result fails fast
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L64-65]. Once non-zero, it is returned
-            /// directly on later calls [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-27].
+            /// A zero value is a cache miss that sends the private <c>ResolvePInvoke</c> to the slow path
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-29]. Only with the <c>WINDOWS</c> or
+            /// <c>LINUX</c> symbol does the slow path write here, without locking and even when the lookup result is
+            /// zero [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L52-62], and it then fails fast on
+            /// zero [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L64-65], so zero does not tell an
+            /// unresolved cell from one whose lookup failed. A non-zero value is returned directly, without the slow
+            /// path [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-27].
             /// </remarks>
             public IntPtr Target;
             /// <summary>
@@ -213,17 +242,26 @@ namespace Internal.Runtime.CompilerHelpers
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L53],
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L56],
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L58],
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L61]; ZeroLib only reads it.
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L61], a call compiled only with the
+            /// <c>WINDOWS</c> or <c>LINUX</c> symbol
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L52-62]; ZeroLib only reads it, and only
+            /// in that call.
             /// </summary>
             public IntPtr MethodName;
             /// <summary>
-            /// Pointer to the <see cref="ModuleFixupCell"/> of the module in which the symbol is looked up
+            /// Pointer to the <see cref="ModuleFixupCell"/> of the module in which, with the <c>WINDOWS</c> or
+            /// <c>LINUX</c> symbol, the symbol is looked up
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L34],
             /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L53],
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L58]; every resolution through that
-            /// module cell reuses its cached handle
-            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35].
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L58].
             /// </summary>
+            /// <remarks>
+            /// The slow path follows this pointer [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L34]
+            /// and reuses the module cell's handle only if it is already non-default
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L35]. A cached-target hit in the private
+            /// <c>ResolvePInvoke</c> does not read this field
+            /// [src/zerolib/Internal/Runtime/CompilerHelpers/InteropHelpers.cs:L26-27].
+            /// </remarks>
             public ModuleFixupCell* Module;
             private int Flags;
         }

@@ -22,8 +22,9 @@ using System.Runtime.CompilerServices;
 namespace System.Runtime
 {
     /// <summary>
-    /// Marks a static method for export from the compiled program under the native symbol name passed to the
-    /// constructor.
+    /// Marks a static method for export under the native symbol name passed to its only constructor
+    /// [src/zerolib/Internal/Stubs.cs:L24-27], as on <c>RhpNewFast</c> [src/zerolib/Internal/Stubs.cs:L78-79] and
+    /// <c>EfiMain</c> [src/zerolib/Internal/Startup.Efi.cs:L32-33].
     /// </summary>
     /// <remarks>
     /// <para>The constructor stores nothing [src/zerolib/Internal/Stubs.cs:L24-27], so the symbol name exists only as
@@ -38,15 +39,19 @@ namespace System.Runtime
     internal sealed class RuntimeExportAttribute : Attribute
     {
         /// <summary>
-        /// Declares the native symbol name under which the marked method is exported.
+        /// Takes the native symbol name under which the marked method is to be exported; its empty body stores nothing
+        /// [src/zerolib/Internal/Stubs.cs:L26].
         /// </summary>
-        /// <param name="entry">The native symbol name to export, for example <c>RhpNewFast</c>; the constructor does
-        /// not store it.</param>
+        /// <param name="entry">The native symbol name to export, for example <c>RhpNewFast</c>
+        /// [src/zerolib/Internal/Stubs.cs:L78]; the constructor does not store it
+        /// [src/zerolib/Internal/Stubs.cs:L26].</param>
         public RuntimeExportAttribute(string entry) { }
     }
 
     /// <summary>
-    /// Declares an <c>extern</c> method as an import of the native symbol named by the <c>entry</c> argument.
+    /// Declares an <c>extern</c> method as an import of the native symbol named by the <c>entry</c> argument
+    /// [src/zerolib/Internal/Stubs.cs:L29-33], as on <c>ManagedMain</c> [src/zerolib/Internal/Startup.Efi.cs:L28-30]
+    /// and <c>NewString</c> [src/zerolib/System/String.cs:L76-78].
     /// </summary>
     /// <remarks>
     /// <para>Neither constructor stores its arguments [src/zerolib/Internal/Stubs.cs:L29-33].</para>
@@ -54,8 +59,9 @@ namespace System.Runtime
     /// [`git grep -n -e 'RuntimeImport(' --and --not -e 'RuntimeImport("\*", "' 5c2a614 -- src`: no match]: the managed
     /// entry <c>__managed__Main</c> on UEFI [src/zerolib/Internal/Startup.Efi.cs:L28-30], the eight division and
     /// modulus helpers [src/zerolib/System/Math.cs:L212-242] and <c>RhpNewArray</c>
-    /// [src/zerolib/System/String.cs:L76-78], which this file also exports [src/zerolib/Internal/Stubs.cs:L86-87]. What
-    /// <c>"*"</c> means to ILCompiler is defined outside the repository and is not verified in this run.</para>
+    /// [src/zerolib/System/String.cs:L76-78], which this file also marks for export
+    /// [src/zerolib/Internal/Stubs.cs:L86-87]. What <c>"*"</c> means to ILCompiler is defined outside the repository
+    /// and is not verified in this run.</para>
     /// <para>The single-argument constructor is used nowhere in the repository
     /// [`git grep -n -E 'RuntimeImport\("[^"]*"\)' 5c2a614 -- src`: no match], so its contract is not established and
     /// it carries no documentation comment.</para>
@@ -64,12 +70,16 @@ namespace System.Runtime
     {
         public RuntimeImportAttribute(string lib) { }
         /// <summary>
-        /// Declares the library and the native symbol name of the imported method.
+        /// Takes the library argument and the native symbol name of the imported method; its empty body stores neither
+        /// [src/zerolib/Internal/Stubs.cs:L32].
         /// </summary>
-        /// <param name="lib">The library argument; every repository use passes <c>"*"</c>, whose meaning to ILCompiler
-        /// is defined outside the repository. The constructor does not store it.</param>
-        /// <param name="entry">The native symbol name to import, for example <c>RhpNewArray</c>; the constructor does
-        /// not store it.</param>
+        /// <param name="lib">The library argument; every repository use passes <c>"*"</c>
+        /// [`git grep -n -e 'RuntimeImport(' --and --not -e 'RuntimeImport("\*", "' 5c2a614 -- src`: no match], whose
+        /// meaning to ILCompiler is defined outside the repository. The constructor does not store it
+        /// [src/zerolib/Internal/Stubs.cs:L32].</param>
+        /// <param name="entry">The native symbol name to import, for example <c>RhpNewArray</c>
+        /// [src/zerolib/System/String.cs:L77]; the constructor does not store it
+        /// [src/zerolib/Internal/Stubs.cs:L32].</param>
         public RuntimeImportAttribute(string lib, string entry) { }
     }
 
@@ -83,22 +93,45 @@ namespace System.Runtime
     /// [src/zerolib/Internal/Stubs.cs:L81], [src/zerolib/Internal/Stubs.cs:L92] and the element type when it stores
     /// into an array [src/zerolib/Internal/Stubs.cs:L108]. The private fields are never read, because the struct
     /// declares no member that reads them [src/zerolib/Internal/Stubs.cs:L35-44].</para>
-    /// <para>Assumption: the declared field order matches the type header that the compiler emits (reason: the header
-    /// is produced by ILCompiler outside the repository, and the object layout that points to it is described only as
-    /// "a contract with the compiler" [src/zerolib/System/Object.cs:L24]).</para>
+    /// <para>The private fields still hold positions in the declared field order: <c>_usFlags</c> sits between
+    /// <c>_usComponentSize</c> and <c>_uBaseSize</c>, so <c>_uBaseSize</c> follows it
+    /// [src/zerolib/Internal/Stubs.cs:L37-39], and <c>_usNumVtableSlots</c>, <c>_usNumInterfaces</c> and
+    /// <c>_uHashCode</c> follow <c>_relatedType</c>, so they precede no field that ZeroLib reads
+    /// [src/zerolib/Internal/Stubs.cs:L40-44]. Their byte offsets and their meaning in the compiler's type header are
+    /// defined outside the repository and are not verified in this run.</para>
+    /// <para>Assumption: the declared field order, including these positions, matches the type header that the
+    /// compiler emits (reason: the header is produced by ILCompiler outside the repository, and the object layout that
+    /// points to it is described only as "a contract with the compiler" [src/zerolib/System/Object.cs:L24]).</para>
     /// </remarks>
     internal unsafe struct MethodTable
     {
         /// <summary>
-        /// Size in bytes of one array element; <c>RhpNewArray</c> multiplies it by the element count to size the
-        /// allocation [src/zerolib/Internal/Stubs.cs:L92].
+        /// The size of one component of a variable-length object of this type, which <c>RhpNewArray</c> uses to size
+        /// the allocation [src/zerolib/Internal/Stubs.cs:L92].
         /// </summary>
+        /// <remarks>
+        /// <para>Unit: bytes per component. In <c>RhpNewArray</c>, <c>numElements</c> times this field and
+        /// <see cref="_uBaseSize"/> are terms of a size expression that is converted to <c>uint</c> before it is passed
+        /// to <c>AllocObject</c> [src/zerolib/Internal/Stubs.cs:L92]. Under the C# numeric-promotion rules in the
+        /// default unchecked context that the <c>StartupCodeHelpers</c> remarks describe (external, [8]), the requested
+        /// size is therefore the intended size reduced modulo 2^32 (TS-15) [src/zerolib/Internal/Stubs.cs:L92].</para>
+        /// <para><c>FastNewString</c> passes the string type's method table and a character count to an import named
+        /// <c>RhpNewArray</c> [src/zerolib/System/String.cs:L72-78]; how that import binds is defined outside the
+        /// repository and is not verified in this run.</para>
+        /// </remarks>
         internal ushort _usComponentSize;
         private ushort _usFlags;
         /// <summary>
-        /// Base size in bytes: the whole allocation in <c>RhpNewFast</c> [src/zerolib/Internal/Stubs.cs:L81] and the
-        /// fixed part of an array allocation in <c>RhpNewArray</c> [src/zerolib/Internal/Stubs.cs:L92].
+        /// The base size of an object of this type, from which <c>RhpNewFast</c> and <c>RhpNewArray</c> size their
+        /// allocations [src/zerolib/Internal/Stubs.cs:L81], [src/zerolib/Internal/Stubs.cs:L92].
         /// </summary>
+        /// <remarks>
+        /// Unit: bytes. It is the whole allocation in <c>RhpNewFast</c> [src/zerolib/Internal/Stubs.cs:L81]. In
+        /// <c>RhpNewArray</c> it is the fixed term of a size expression, to which <c>numElements</c> times
+        /// <see cref="_usComponentSize"/> is added, and the sum is converted to <c>uint</c> before it is passed to
+        /// <c>AllocObject</c> [src/zerolib/Internal/Stubs.cs:L92], so, under the C# numeric-promotion rules (external,
+        /// [8]), the requested size is the intended size reduced modulo 2^32 (TS-15).
+        /// </remarks>
         internal uint _uBaseSize;
         /// <summary>
         /// The element type of an array type, which <c>StelemRef</c> compares with the stored object's type
@@ -146,11 +179,16 @@ namespace Internal.Runtime.CompilerHelpers
     /// compiler-generated code needs [src/zerolib/Internal/Stubs.cs:L56-63].
     /// </summary>
     /// <remarks>
-    /// <para>Parts: this file is always compiled, and exactly one of <c>Startup.Efi.cs</c>, <c>Startup.Unix.cs</c> and
-    /// <c>Startup.Windows.cs</c> adds the platform part, selected by the <c>UEFI</c>, <c>LINUX</c> or <c>WINDOWS</c>
-    /// symbol [src/zerolib/Internal/Startup.Efi.cs:L17], [src/zerolib/Internal/Startup.Unix.cs:L17],
-    /// [src/zerolib/Internal/Startup.Windows.cs:L17]; each ZeroLib build defines one of them
-    /// [src/bflat/bflat.csproj:L234-249].</para>
+    /// <para>Parts: this file is always compiled, because no platform guard encloses its types
+    /// [src/zerolib/Internal/Stubs.cs]. <c>Startup.Efi.cs</c>, <c>Startup.Unix.cs</c> and <c>Startup.Windows.cs</c>
+    /// each add a platform part, guarded independently by its own symbol: <c>UEFI</c>
+    /// [src/zerolib/Internal/Startup.Efi.cs:L17], <c>LINUX</c> [src/zerolib/Internal/Startup.Unix.cs:L17] and
+    /// <c>WINDOWS</c> [src/zerolib/Internal/Startup.Windows.cs:L17]. Each ZeroLib build in the <c>BuildLayouts</c>
+    /// target [src/bflat/bflat.csproj:L185] defines exactly one of these symbols [src/bflat/bflat.csproj:L234-249].
+    /// Other <c>build-il</c> invocations are not held to one symbol: <c>build-il</c> passes the caller's <c>-d</c>
+    /// symbols through and adds only <c>BFLAT</c> [src/bflat/ILBuildCommand.cs:L66], [src/bflat/ILBuildCommand.cs:L80],
+    /// [src/bflat/ILBuildCommand.cs:L184-187], [src/bflat/ILBuildCommand.cs:L202-205], so which platform parts compile
+    /// follows the symbols the caller defines.</para>
     /// <para>Transition and poll hooks: the private exports <c>RhpReversePInvoke</c>, <c>RhpReversePInvokeReturn</c>,
     /// <c>RhpPInvoke</c>, <c>RhpPInvokeReturn</c> and <c>RhpGcPoll</c> do nothing, because there is no GC; the private
     /// export <c>RhpFallbackFailFast</c> calls <c>Environment.FailFast(null)</c>
@@ -239,8 +277,8 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Stores an object reference into an element of an object array; exported as <c>RhpStelemRef</c>
-        /// [src/zerolib/Internal/Stubs.cs:L103].
+        /// Stores an object reference into an element of an object array [src/zerolib/Internal/Stubs.cs:L116-122];
+        /// marked for export as <c>RhpStelemRef</c> [src/zerolib/Internal/Stubs.cs:L103].
         /// </summary>
         /// <param name="array">The object array that receives the reference.</param>
         /// <param name="index">The index of the element to write.</param>
@@ -278,15 +316,18 @@ assigningNull:
         }
 
         /// <summary>
-        /// Stores a pointer at a location as a plain write; exported as <c>RhpCheckedAssignRef</c>
-        /// [src/zerolib/Internal/Stubs.cs:L125].
+        /// Stores a pointer at a location as a plain write [src/zerolib/Internal/Stubs.cs:L128]; marked for export as
+        /// <c>RhpCheckedAssignRef</c> [src/zerolib/Internal/Stubs.cs:L125].
         /// </summary>
-        /// <param name="dst">The location to write.</param>
+        /// <param name="dst">The valid, writable pointer-sized slot that receives <paramref name="r"/>
+        /// [src/zerolib/Internal/Stubs.cs:L128].</param>
         /// <param name="r">The pointer stored at <paramref name="dst"/>.</param>
         /// <remarks>
-        /// The store has no write barrier and checks neither argument [src/zerolib/Internal/Stubs.cs:L126-129]; ZeroLib
-        /// has no GC [src/zerolib/README.md:L6], so no barrier is needed. It behaves exactly like
-        /// <see cref="RhpAssignRef"/> [src/zerolib/Internal/Stubs.cs:L132-135].
+        /// <para>Precondition: <paramref name="dst"/> points to a valid, writable pointer-sized slot, because the body
+        /// writes through it with no check first [src/zerolib/Internal/Stubs.cs:L126-129].</para>
+        /// <para>The store has no write barrier and checks neither argument [src/zerolib/Internal/Stubs.cs:L126-129];
+        /// ZeroLib has no GC [src/zerolib/README.md:L6], so no barrier is needed. It behaves exactly like
+        /// <see cref="RhpAssignRef"/> [src/zerolib/Internal/Stubs.cs:L132-135].</para>
         /// </remarks>
         [RuntimeExport("RhpCheckedAssignRef")]
         public static unsafe void RhpCheckedAssignRef(void** dst, void* r)
@@ -295,15 +336,18 @@ assigningNull:
         }
 
         /// <summary>
-        /// Stores a pointer at a location as a plain write; exported as <c>RhpAssignRef</c>
-        /// [src/zerolib/Internal/Stubs.cs:L131].
+        /// Stores a pointer at a location as a plain write [src/zerolib/Internal/Stubs.cs:L134]; marked for export as
+        /// <c>RhpAssignRef</c> [src/zerolib/Internal/Stubs.cs:L131].
         /// </summary>
-        /// <param name="dst">The location to write.</param>
+        /// <param name="dst">The valid, writable pointer-sized slot that receives <paramref name="r"/>
+        /// [src/zerolib/Internal/Stubs.cs:L134].</param>
         /// <param name="r">The pointer stored at <paramref name="dst"/>.</param>
         /// <remarks>
-        /// The store has no write barrier and checks neither argument [src/zerolib/Internal/Stubs.cs:L132-135]; ZeroLib
-        /// has no GC [src/zerolib/README.md:L6], so no barrier is needed. It behaves exactly like
-        /// <see cref="RhpCheckedAssignRef"/> [src/zerolib/Internal/Stubs.cs:L126-129].
+        /// <para>Precondition: <paramref name="dst"/> points to a valid, writable pointer-sized slot, because the body
+        /// writes through it with no check first [src/zerolib/Internal/Stubs.cs:L132-135].</para>
+        /// <para>The store has no write barrier and checks neither argument [src/zerolib/Internal/Stubs.cs:L132-135];
+        /// ZeroLib has no GC [src/zerolib/README.md:L6], so no barrier is needed. It behaves exactly like
+        /// <see cref="RhpCheckedAssignRef"/> [src/zerolib/Internal/Stubs.cs:L126-129].</para>
         /// </remarks>
         [RuntimeExport("RhpAssignRef")]
         public static unsafe void RhpAssignRef(void** dst, void* r)

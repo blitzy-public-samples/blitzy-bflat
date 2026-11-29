@@ -8,10 +8,14 @@ config:
 %% renderer's fixed 800 px page width this many nodes would shrink below legibility.
 flowchart TB
     subgraph Tgt["Target deployment (Proposal)"]
-        CALL["Approved NYPA callers<br/>connection method<br/>to be defined"]
-        ENTRA["Microsoft Entra ID,<br/>NYPA tenant"]
+        CALL["`Approved NYPA callers
+connection method
+to be defined`"]
+        ENTRA["`Microsoft Entra ID,
+NYPA tenant`"]
         subgraph VNet["NYPA Azure virtual network (Proposal)"]
-            APIM["API Management,<br/>internal mode"]
+            APIM["`API Management,
+internal mode`"]
             subgraph AKS["AKS cluster (Proposal)"]
                 subgraph Pools["Node pools (Proposal)"]
                     SYSP["System node pool"]
@@ -21,21 +25,32 @@ flowchart TB
                 subgraph NsSub["Namespace submission (Proposal)"]
                     SUB["Submission service"]
                 end
+                KAPI["`Kubernetes API server
+endpoint access
+to be defined`"]
                 subgraph NsJob["Namespace compile-jobs (Proposal)"]
-                    JOB["Compile Job pods<br/>no inbound path"]
+                    JOB["`Compile Job pods
+no inbound path`"]
                 end
                 subgraph NsAgt["Namespace build-agents (Proposal)"]
-                    AGT["Build agents and<br/>self-hosted runners"]
+                    AGT["`Build agents and
+self-hosted runners`"]
                 end
                 NLA["Node log agent"]
             end
             subgraph PE["Private endpoints and private DNS zones (Proposal)"]
-                ACR[("ACR Premium<br/>layout images")]
-                BLOB[("Blob Storage<br/>inputs, outputs, manifests, status records, mirror")]
-                KV["Key Vault<br/>GitHub credential"]
+                ACR[("`ACR Premium
+layout images`")]
+                BLOB[("`Blob Storage
+inputs, outputs, manifests,
+status records, mirror`")]
+                KV["`Key Vault
+GitHub credential`"]
             end
-            FW["Azure Firewall,<br/>FQDN egress allowlist"]
-            MON["Azure Monitor<br/>and Log Analytics"]
+            FW["`Azure Firewall,
+FQDN egress allowlist`"]
+            MON["`Azure Monitor
+and Log Analytics`"]
         end
         DP["Delivery platform (separate from the bflat workload)"]
     end
@@ -48,27 +63,38 @@ flowchart TB
     CALL -->|"token request"| ENTRA
     CALL -->|"HTTPS /v1"| APIM
     APIM -->|"validated caller identity"| SUB
-    SUB -->|"Kubernetes API,<br/>Role on compile-jobs"| JOB
+    SUB -->|"`Kubernetes API,
+Role on compile-jobs`"| KAPI
+    KAPI -.->|"`Pod created by
+the Job controller`"| JOB
     SUB -->|"manifests, status records"| BLOB
     JOB -->|"stage and publish"| BLOB
     JOB -->|"scheduled on"| X64P
     JOB -->|"scheduled on"| ARMP
-    ACR -.->|"image pull by kubelet,<br/>node level"| JOB
-    JOB -.->|"container output<br/>on the node"| NLA
+    ACR -.->|"`image pull by kubelet,
+node level`"| JOB
+    JOB -.->|"`container output
+on the node`"| NLA
     NLA --> MON
     AGT -->|"workload identity"| KV
     AGT -->|"push layout images"| ACR
     AGT -->|"approved mirror content"| BLOB
-    AGT -->|"egress only via"| FW
+    AGT -->|"upstream egress only via"| FW
     FW -->|"allowlisted FQDNs"| GP
     FW --> GR
     FW --> NUO
     FW --> GHA
-    CALL -.->|"conditional artifact read,<br/>R-35"| BLOB
-    %% Layout only: invisible links (~~~) draw nothing. They place the callers above
-    %% the virtual network, keep the node pools in one row, and put the firewall at the
-    %% bottom so its egress edges reach the Z1 upstream without crossing other nodes.
+    CALL -.->|"`conditional artifact read,
+R-35`"| BLOB
+    %% Layout only: invisible links (~~~) draw nothing and only steer placement.
+    %% ENTRA ~~~ APIM gives Entra ID its own row between the callers and the virtual
+    %% network. APIM ~~~ AGT holds API Management above the build-agents namespace.
+    %% JOB ~~~ SYSP centres the compile Job pods above the node pool row. MON ~~~ FW
+    %% puts the firewall at the bottom so its egress edges reach the Z1 upstream
+    %% without crossing other nodes. ACR ~~~ KV sets Key Vault one row below ACR so
+    %% the build agents' Key Vault edge does not pass behind the ACR node.
     ENTRA ~~~ APIM
     APIM ~~~ AGT
     JOB ~~~ SYSP
     MON ~~~ FW
+    ACR ~~~ KV

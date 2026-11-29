@@ -1,39 +1,63 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+    wrappingWidth: 400
+---
 %% context-view-business-as-is: observed in code
-%% Long labels are split with <br/> because mmdc fits the chart to its default 800 px width; one-line labels make the PNG unreadable.
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility; wrappingWidth keeps option names such as --stdlib:zero on one line
 flowchart LR
     subgraph Invokers["Invokers"]
         DEV["Developers"]
-        SCR["Build scripts<br/>and CI steps"]
+        SCR["`Build scripts
+and CI steps`"]
     end
 
-    BF["bflat CLI<br/>build, build-il,<br/>--info"]
+    BF["`bflat CLI
+build: native compilation, links unless -c
+build-il: emits an IL assembly only
+--info: prints version information`"]
 
     subgraph Outputs["Produced binaries"]
-        EXE["Native<br/>executables"]
-        SHL["Native shared<br/>libraries"]
-        EFI[".efi images<br/>UEFI with<br/>--stdlib:zero only"]
+        EXE["`Native
+executables`"]
+        SHL["`Native shared
+libraries`"]
+        EFI["`.efi images
+UEFI with
+--stdlib:zero only`"]
     end
 
     subgraph Platforms["Target platforms"]
         WIN["Windows"]
-        LNX["Linux<br/>glibc or bionic"]
+        LNX["`Linux
+glibc or bionic`"]
         FW["UEFI firmware"]
     end
 
-    FFI["Foreign callers<br/>through the<br/>C ABI (FFI)"]
+    FFI["`Foreign callers
+through the
+C ABI (FFI)`"]
 
-    subgraph Distribution["Distribution (existing)"]
-        MNT["Upstream<br/>maintainer<br/>sole release actor"]
-        REL["GitHub Releases<br/>tab (existing)"]
+    MNT["`Upstream maintainer
+the only actor cicd.yml's
+release steps run for`"]
+
+    subgraph Channels["Distribution channels (existing)"]
+        REL["`GitHub Releases
+tab (existing)`"]
         WG["winget (existing)"]
     end
 
     DEV -->|"invokes"| BF
     SCR -->|"invokes"| BF
 
-    BF -->|"produces"| EXE
-    BF -->|"produces"| SHL
-    BF -->|"produces"| EFI
+    BF -->|"`build, when it links
+(not with -c)`"| EXE
+    BF -->|"`build, when it links
+(not with -c)`"| SHL
+    BF -->|"`build, when it links
+(not with -c)`"| EFI
 
     EXE -->|"runs on"| WIN
     EXE -->|"runs on"| LNX
@@ -41,8 +65,13 @@ flowchart LR
     SHL -->|"loaded on"| LNX
     EFI -->|"booted by"| FW
 
-    FFI -->|"calls exported<br/>entry points"| SHL
+    FFI -->|"`calls exported
+entry points`"| SHL
 
-    MNT -->|"publishes<br/>release archives<br/>(CD mode)"| REL
-    REL -->|"download,<br/>unzip,<br/>add to PATH"| DEV
-    WG -->|"winget install<br/>bflat (Windows)"| DEV
+    MNT -->|"`CD-mode run of cicd.yml:
+creates a draft release
+and attaches the archives`"| REL
+    REL -->|"`download a release,
+unzip, add to PATH`"| DEV
+    WG -->|"`winget install
+bflat (Windows)`"| DEV

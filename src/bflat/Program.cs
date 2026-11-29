@@ -24,9 +24,11 @@ using System.IO;
 using System.Reflection;
 
 /// <summary>
-/// Entry type of the bflat executable: it re-launches through a symbolic link when needed, builds the root command
-/// with the <c>build</c> and <c>build-il</c> verbs and the <c>--info</c> option, and applies the top-level error
-/// boundary.
+/// Entry type of the bflat executable: when its process path is a symbolic link, it re-executes the link's resolved
+/// final target directly, as a child process with the same arguments [src/bflat/Program.cs:L32-42]. Otherwise it
+/// builds the root command with the <c>build</c> and <c>build-il</c> verbs and the <c>--info</c> option
+/// [src/bflat/Program.cs:L46-54] and invokes it, inside a top-level error boundary in release builds
+/// [src/bflat/Program.cs:L87-99].
 /// </summary>
 /// <remarks>
 /// The private <c>Main</c> entry point carries this contract, in order:
@@ -37,20 +39,31 @@ using System.Reflection;
 /// any other work, waited for with no timeout (TS-2), and its exit code is returned [src/bflat/Program.cs:L32-42].
 /// </description></item>
 /// <item><description>
-/// Otherwise the <c>Total</c> phase timer starts, printed only when <c>BFLAT_TIMINGS</c> enables timing (see
-/// <see cref="PerfWatch"/>) [src/bflat/Program.cs:L44], and the root command is built with the banner,
-/// <see cref="BuildCommand.Create"/>, <see cref="ILBuildCommand.Create"/> and <c>--info</c>. With <c>--info</c>,
-/// the root handler prints the <c>.NET Runtime</c> and <c>C# Compiler</c> versions from the assembly metadata keys
-/// <c>BflatRuntimeVersion</c> and <c>MicrosoftCodeAnalysisCSharpVersion</c> [src/bflat/bflat.csproj:L22-31];
-/// without it, the handler writes help to standard output. The parser adds <c>-v</c> as the version option,
-/// parse-error reporting and help [src/bflat/Program.cs:L46-85].
+/// Otherwise <c>Main</c> constructs a <see cref="PerfWatch"/> for the <c>Total</c> phase in a <c>using</c>
+/// declaration [src/bflat/Program.cs:L44]. The watch starts a stopwatch only when <c>BFLAT_TIMINGS</c> enables
+/// timing [src/bflat/PerfWatch.cs:L25], [src/bflat/PerfWatch.cs:L27-39], and its elapsed line is printed to
+/// standard output when <c>Main</c> returns and disposes the watch, only if that stopwatch exists
+/// [src/bflat/PerfWatch.cs:L41-49]. The root command is built with the banner, <see cref="BuildCommand.Create"/>,
+/// <see cref="ILBuildCommand.Create"/> and <c>--info</c> [src/bflat/Program.cs:L46-54]. The root handler prints,
+/// with <c>--info</c>, the <c>.NET Runtime</c> and <c>C# Compiler</c> versions from the assembly metadata keys
+/// <c>BflatRuntimeVersion</c> and <c>MicrosoftCodeAnalysisCSharpVersion</c>, and otherwise writes help to standard
+/// output [src/bflat/Program.cs:L55-78]; the project defines both keys [src/bflat/bflat.csproj:L22-31]. The parser
+/// adds <c>-v</c> as the version option, parse-error reporting and help [src/bflat/Program.cs:L81-85].
 /// </description></item>
 /// <item><description>
-/// <c>parser.Invoke</c> returns the verb's exit code. In release builds of bflat (compiled without <c>DEBUG</c>)
-/// only this step is inside the <c>try</c>: an exception is written to standard error as <c>Error: </c> plus its
-/// message, then the full exception text, and 1 is returned [src/bflat/Program.cs:L90-99]. Failures in steps 1 and 2
-/// are not caught, and <c>DEBUG</c> builds of bflat let every exception escape [src/bflat/Program.cs:L87-88]. Exit
-/// codes for parse errors are defined by System.CommandLine (external; not established in the repository).
+/// When the parser dispatches the <c>build</c> or <c>build-il</c> verb, <c>parser.Invoke</c> runs that verb's
+/// handler, which forwards to <see cref="CommandBase.Handle"/> [src/bflat/CommandBase.cs:L23-24], and returns the
+/// verb's exit code, which <c>Main</c> returns [src/bflat/Program.cs:L88], [src/bflat/Program.cs:L92]. The root handler
+/// handles <c>--info</c> and an invocation without a verb [src/bflat/Program.cs:L55-78], and the parser registers
+/// <c>-v</c> as the version option, parse-error reporting and help [src/bflat/Program.cs:L81-85]. Assumption: the
+/// registered version, parse-error and help middleware stop the invocation before any verb handler runs and write their
+/// own output, and System.CommandLine sets the exit code that <c>parser.Invoke</c> returns on those paths and after the
+/// root handler (reason: System.CommandLine behaviour, outside the repository; the package is referenced at
+/// [src/bflat/bflat.csproj:L36]). In release builds of bflat (compiled without
+/// <c>DEBUG</c>) only this step is inside the <c>try</c>: an exception is written to standard error as
+/// <c>Error: </c> plus its message, then the full exception text, and 1 is returned [src/bflat/Program.cs:L90-99].
+/// Failures in steps 1 and 2 are not caught, and <c>DEBUG</c> builds of bflat let every exception escape
+/// [src/bflat/Program.cs:L87-88].
 /// </description></item>
 /// </list>
 /// </remarks>

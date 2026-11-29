@@ -1,46 +1,82 @@
 ---
 config:
+  markdownAutoWrap: false
   flowchart:
     useMaxWidth: false
+    wrappingWidth: 600
     subGraphTitleMargin:
       top: 4
       bottom: 34
 ---
-%% security-zones-as-is: observed in code
-%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility, and its subgraph title margin keeps each two-line zone title clear of the nodes below it.
+%% security-zones-as-is: observed in code; each zone's trust line is a trust assumption of the zone model (technical specification §6.4.1.2), and nuget.org as a package source is an assumption
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility, and its subgraph title margin keeps each two-line zone title clear of the nodes below it. Mermaid 11.17.2, which mermaid-cli 11.17.1 renders with, also moves every edge label down by half that margin, so zone titles stay at two lines and longer detail goes into nodes.
+%% Multi-line labels use written newlines as their line breaks, so the source holds no HTML tags. Zone titles are plain strings, which Mermaid never wraps, because Mermaid 11.17.2 wraps a Markdown zone title at the zone's width whatever markdownAutoWrap says. Multi-line node and edge labels are Markdown strings, and markdownAutoWrap false stops Mermaid from wrapping their lines at spaces; a line wider than its label width can still break at a hyphen. Node labels take that width from wrappingWidth, set to 600 px so that the widest node line, about 566 px in the produced-binary node, stays whole. Edge labels keep a fixed 200 px whatever wrappingWidth says: the plain edge labels wrap at spaces at that width, and the Markdown edge lines hold no hyphen.
 %% Z2 is declared before Z1 so that the layout keeps Z1 leftmost despite the upload edge back into Z1.
 %% Each zone sets direction LR so that its unlinked nodes share one rank, a column across the flow; direction TB would string them along the flow into one very wide row and press the two edge labels between Z1 and Z2 together.
+%% The upload edge from Z2 to Z1 is a longer link (--->), which keeps its label apart from the download label; as a plain link Mermaid 11.17.2 sets the two labels edge to edge.
 flowchart LR
-    subgraph Z2["Z2 Build host<br/>whoever controls the host controls every layout it builds"]
+    subgraph Z2["Z2 Build host
+            trust assumption of the zone model: whoever controls the host controls every layout it builds"]
         direction LR
-        Z2H["Contributor machine or<br/>ubuntu-latest runner"]
-        Z2N["NuGet configuration with<br/>a clear-text credential"]
-        Z2C["Download cache<br/>in obj/"]
+        Z2H["`Contributor machine or
+            ubuntu-latest runner`"]
+        Z2N["`NuGet configuration with
+            a clear-text credential`"]
+        Z2C["`Download cache,
+            obj/ by default (DownloadCachePath)`"]
         Z2L["layouts/"]
     end
-    subgraph Z1["Z1 GitHub-hosted services (existing)<br/>trusted through TLS and pinned version tags, content not checksum-verified"]
+    subgraph Z1["Z1 GitHub-hosted services and nuget.org (existing)
+            trust assumption of the zone model: trusted through TLS"]
         direction LR
-        Z1GP["GitHub Packages,<br/>bflattened feed"]
-        Z1REL["Releases of bflattened/runtime<br/>and bflattened/blobs"]
-        Z1NU["nuget.org"]
-        Z1ART["Actions artifact<br/>storage"]
+        Z1GP["`GitHub Packages,
+            bflattened feed`"]
+        Z1REL["`Release ZIPs of bflattened/runtime
+            and bflattened/blobs: pinned version tags,
+            downloaded with no checksum step`"]
+        Z1NU["`nuget.org (existing, assumption),
+            not GitHub-hosted
+            Assumption: source of the restored packages
+            other than BFlat.Compiler (reason: the repository
+            configures only the GitHub Packages source, see §3.2)`"]
+        Z1ART["`Actions artifact
+            storage`"]
         Z1API["Releases API"]
     end
-    subgraph Z3["Z3 Compiler workstation<br/>layout, environment and command line fully trusted, bflat runs with the invoking user's privileges"]
+    subgraph Z3["Z3 Compiler workstation
+            trust assumption of the zone model: layout, environment and command line fully trusted, bflat runs with the invoking user's privileges"]
         direction LR
         Z3B["bflat process"]
-        Z3L["Layout<br/>ref/, lib/, bin/"]
-        Z3E["BFLAT_ variables,<br/>names only"]
-        Z3S["Sources and<br/>outputs"]
+        Z3L["`Layout
+            ref/, lib/, bin/`"]
+        Z3E["`BFLAT_ variables,
+            names only`"]
+        Z3S["`Sources and
+            outputs`"]
     end
-    subgraph Z4["Z4 Target execution<br/>protected by the binary's hardening flags, executable's directory on the library search path"]
+    subgraph Z4["Z4 Target execution
+            trust assumption of the zone model: the binary's hardening protects it and, for Linux ELF outputs, its directory is on the library search path; the settings bflat adds differ by target"]
         direction LR
-        Z4B["Produced executable,<br/>shared library or .efi image"]
+        Z4B["`Produced executable, shared library or .efi image
+            hardening-related build settings, by target:
+            Linux ELF executables and shared libraries: -z now -z relro -z noexecstack
+            Linux executables: -pie unless --no-pie
+            Windows Exe and WinExe, except on ARM64: /fixed only when --no-pie is given
+            UEFI images: separate EfiMain entry branch, none of the Linux ELF flags
+            Zero and None standard library builds: no GS cookies
+            --ldflags arguments are appended to the link line`"]
         Z4O["OS loader"]
-        Z4D["Libraries in the<br/>executable's directory"]
+        Z4D["`Libraries in the binary's directory;
+            for Linux ELF outputs bflat passes the linker argument -rpath $ORIGIN`"]
         Z4F["UEFI firmware"]
     end
     Z1 -->|"package restore and release-asset downloads over TLS"| Z2
-    Z2 -->|"Actions artifact upload on every run,<br/>draft release and release assets in CD mode"| Z1
-    Z2 -->|"layout archive, via Actions artifacts or a release,<br/>unzipped onto PATH"| Z3
+    Z2 --->|"`from the workflow runner only:
+            Actions artifact upload in CI and CD mode
+            when no earlier step has failed;
+            draft release and release asset upload
+            also only with a supplied release version
+            and the sole release actor`"| Z1
+    Z2 -->|"`layout archive, via Actions artifacts or a release,
+            unzipped onto PATH`"| Z3
     Z3 -->|"produced binary deployed and run"| Z4

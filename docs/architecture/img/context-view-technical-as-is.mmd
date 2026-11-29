@@ -2,62 +2,119 @@
 config:
   flowchart:
     useMaxWidth: false
+    wrappingWidth: 400
 ---
 %% context-view-technical-as-is: observed in code
-%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility; wrappingWidth keeps option and file names on one line
 flowchart LR
     subgraph Inputs["Compile inputs"]
-        ARGS["Command-line arguments<br/>and @file response files"]
-        ENV["Environment variables, names only<br/>BFLAT_HOME, BFLAT_LIB, BFLAT_LD,<br/>BFLAT_OBJCOPY, BFLAT_TIMINGS"]
-        SRC["C# sources<br/>every .cs under the current directory by default"]
+        ARGS["`Command-line arguments
+and @file response files`"]
+        ENV["`Environment variables, names only
+BFLAT_HOME, BFLAT_LIB, BFLAT_LD,
+BFLAT_OBJCOPY, BFLAT_TIMINGS`"]
+        SRC["`C# sources
+every .cs under the current directory by default`"]
     end
-    BF["bflat process<br/>build, build-il, --info"]
-    subgraph Layout["Layout under BFLAT_HOME or the binary's directory"]
+    BF["`bflat process
+build: native compilation, links unless -c
+build-il: emits an IL assembly only
+--info: prints version information`"]
+    subgraph Layout["Layout under BFLAT_HOME, else AppContext.BaseDirectory"]
         %% WindowsAPIs.txt (layout root, Windows targets) is not drawn: no repository source shows which archive supplies it, and the BuildLayouts edge would imply one.
         REF["ref/ reference assemblies"]
-        LIB["lib/ per OS, architecture and libc<br/>target libraries"]
-        BIN["bin/ lld and llvm-objcopy"]
-        JIT["jitinterface_ plus architecture<br/>native library in the binary's directory,<br/>-m native only"]
+        LIB["`lib/ per OS, architecture and libc
+target libraries`"]
+        BIN["`bin/ lld and llvm-objcopy, the default tools
+with the .exe suffix on Windows hosts`"]
     end
-    subgraph Children["Child processes"]
-        LLD["lld<br/>waited on with no timeout"]
-        OBJ["llvm-objcopy<br/>Linux targets<br/>with --separate-symbols"]
+    JIT["`jitinterface_ plus the process architecture
+native library, loaded with
+DllImportSearchPath.ApplicationDirectory`"]
+    subgraph Children["Child processes of build"]
+        LLD["`lld
+waited on with no timeout`"]
+        OBJ["`llvm-objcopy
+up to three passes`"]
     end
-    LB["Package restore and BuildLayouts<br/>dotnet build -t:BuildLayouts<br/>on a contributor machine or the CI runner"]
+    LB["`Package restore and BuildLayouts
+dotnet build -t:BuildLayouts
+on a contributor machine or the CI runner`"]
     subgraph Upstream["Build-time upstream services (existing)"]
-        GP["GitHub Packages (existing)<br/>BFlat.Compiler restore"]
-        GR["GitHub Releases (existing)<br/>21 pinned ZIPs"]
+        GP["`GitHub Packages (existing)
+BFlat.Compiler restore`"]
+        GR["`GitHub Releases (existing)
+21 pinned ZIPs`"]
         NU["nuget.org (existing, assumption)"]
-        GA["GitHub Actions (existing)<br/>ubuntu-latest runner"]
+        GA["`GitHub Actions (existing)
+ubuntu-latest runner`"]
     end
-    subgraph Produced["Produced binaries"]
+    subgraph Produced["Produced files"]
         OUT["Executable, shared library or .efi image"]
+        DWO["`Debug-info file beside the output
+named the output path plus .dwo`"]
     end
     subgraph Targets["Run-time counterparts"]
         W32["Win32 APIs"]
-        LSN["libSystem.Native with glibc or bionic"]
+        LIBC["`libc: glibc,
+or bionic with --libc bionic`"]
+        LSN["libSystem.Native"]
         UFW["UEFI firmware"]
         CABI["C-ABI callers"]
     end
     ARGS --> BF
     ENV --> BF
     SRC --> BF
-    BF -->|"references"| REF
-    BF -->|"library inputs"| LIB
-    BF -.->|"loads for -m native"| JIT
-    BIN -->|"provides"| LLD
-    BIN -->|"provides"| OBJ
-    LIB -->|"link libraries"| LLD
-    BF -->|"spawns"| LLD
-    BF -.->|"spawns after lld returns 0"| OBJ
+    BF -->|"`references:
+build and build-il,
+not with --stdlib:none`"| REF
+    BF -->|"`build: library inputs;
+BFLAT_LIB replaces
+the default search path`"| LIB
+    JIT -.->|"`loaded by build
+with -m native,
+same architecture only`"| BF
+    BIN -->|"`default unless
+BFLAT_LD`"| LLD
+    BIN -->|"`default unless
+BFLAT_OBJCOPY`"| OBJ
+    LIB -->|"`link libraries;
+BFLAT_LIB replaces
+the default search path`"| LLD
+    BF -->|"`build spawns,
+not with -c`"| LLD
+    BF -.->|"`build spawns after
+lld returns 0, for
+Linux targets with
+--separate-symbols`"| OBJ
     LLD -->|"writes"| OUT
-    OBJ -.->|"splits debug info into .dwo"| OUT
+    OBJ -.->|"`pass 1 writes it:
+--only-keep-debug;
+a failure returns
+at once`"| DWO
+    OBJ -.->|"`passes 2 and 3, only
+after pass 1 returns 0:
+strip debug and
+unneeded symbols,
+add the GNU debuglink`"| OUT
     OUT -->|"Windows targets"| W32
-    OUT -->|"Linux targets"| LSN
+    OUT -->|"`all Linux targets
+link -lc`"| LIBC
+    OUT -.->|"`Linux targets link
+-lSystem.Native only
+when --stdlib
+is not none`"| LSN
     OUT -->|"UEFI targets"| UFW
-    OUT -->|"shared-library exports"| CABI
+    CABI -->|"`call the exported
+entry points of
+a shared library`"| OUT
+    %% Invisible links order the nodes so that no edge passes behind an unrelated node
+    OUT ~~~ CABI
+    DWO ~~~ OUT
     GA -->|"runs"| LB
-    LB -->|"package restore"| GP
     LB -->|"release-asset download"| GR
-    LB -.->|"package restore (assumption)"| NU
-    LB -->|"extracts and self-compiles the layout"| Layout
+    LB -->|"package restore"| GP
+    LB -.->|"`package restore
+(assumption)`"| NU
+    LB -->|"`extracts and
+self-compiles the layout`"| Layout

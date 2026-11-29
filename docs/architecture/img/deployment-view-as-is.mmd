@@ -1,31 +1,78 @@
 ---
 config:
+  markdownAutoWrap: false
   flowchart:
     useMaxWidth: false
 ---
 %% deployment-view-as-is: observed in code
 %% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
+%% markdownAutoWrap false keeps each backtick label on the lines written here; in every such label a line without a hyphen is the longest, so no tool name or option is broken at its hyphen
+%% Layout: the edges from JOB to the GitHub services and from the two install sources to INST use the longer link ---> so the services sit below the runner subgraph and the workstation subgraph below the services; at the default length the services share a rank with layouts/ and are drawn beside the runner, where their edges run behind one another's boxes, and Source inputs shares a rank with the services, which draws the workstation beside them
+%% Layout: the three edges into INST are declared manual route, inputs, winget route, which places Source inputs under the workstation title between the two install routes, so neither route crosses the title
 flowchart TB
-    subgraph WS["Developer workstation"]
-        INST["Unzipped bflat archive on PATH<br/>bflat binary, ref/, lib/, bin/"]
-        WD["Sources and outputs in the working directory"]
-    end
     subgraph Runner["GitHub-hosted ubuntu-latest runner (existing)"]
-        JOB["Workflow job build_and_test<br/>BuildLayouts, debloat, symbols, archives<br/>tests in CI mode, tag and release in CD mode"]
+        JOB["`Workflow job build_and_test
+        matrix: one active entry, ubuntu-latest;
+        a windows-latest entry is commented out
+        setup: actions/checkout@v2 and
+        actions/setup-dotnet@v3 with 10.0.x,
+        preview quality
+        registers the GitHub Packages feed as a NuGet source
+        BuildLayouts with -c:Release, plus a
+        Version override in CD mode
+        debloat, symbols, archives
+        tests in CI mode only`"]
         LAYS[("layouts/ for four hosts")]
     end
-    subgraph GH["GitHub services (existing)"]
-        GP["GitHub Packages, bflattened feed (existing)"]
-        GRU["GitHub Releases of bflattened/runtime and bflattened/blobs (existing)"]
-        ART["Actions artifact storage (existing)"]
-        GRB["GitHub Releases of bflat (existing)"]
-    end
+    GP["`GitHub Packages,
+    bflattened feed (existing)`"]
+    GRU["`GitHub Releases of
+    bflattened/runtime and
+    bflattened/blobs (existing)`"]
+    ART["`GitHub Actions artifact
+    storage (existing)`"]
+    BREPO["`bflattened/bflat GitHub
+    repository (existing)`"]
+    GRB["`GitHub Releases of the
+    bflattened/bflat repository
+    (existing)`"]
     WG["winget (existing)"]
-    JOB -->|"authenticated package restore"| GP
-    JOB -->|"release-asset downloads"| GRU
+    subgraph WS["Developer workstation"]
+        INP["`Source inputs
+        the files named on the command line,
+        or every .cs file under the current
+        directory when none are named`"]
+        INST["`Installed bflat compiler
+        binary with ref/, lib/ and bin/ beside it;
+        layout root is the binary's directory
+        unless BFLAT_HOME is set`"]
+        OUT["`Outputs
+        the -o path when given; otherwise
+        a name derived from the first input file,
+        or from the current directory's name
+        when no input file is named,
+        placed in the current directory`"]
+    end
     JOB -->|"writes"| LAYS
-    JOB -->|"upload-artifact"| ART
-    JOB -->|"draft release and assets, CD mode"| GRB
-    GRB -->|"download, unzip, add to PATH"| INST
-    WG -->|"winget install bflat, Windows"| INST
-    INST -->|"compiles"| WD
+    JOB --->|"`authenticated
+    package restore`"| GP
+    JOB --->|"release-asset downloads"| GRU
+    JOB --->|"`actions/upload-artifact@v4
+    of the eight archives after they
+    are created, in both CI and CD modes`"| ART
+    JOB --->|"`Step 1, CD mode and maintainer actor only:
+    git push of tag v plus the version`"| BREPO
+    JOB --->|"`Step 2, CD mode and maintainer actor only:
+    actions/create-release@v1
+    creates a draft release`"| GRB
+    JOB --->|"`Step 3, CD mode and maintainer actor only:
+    actions/upload-release-asset@v1 uploads
+    the eight archives to the draft's upload URL`"| GRB
+    GRB --->|"`manual route: download the host's
+    release archive, zip for Windows hosts,
+    tar.gz for Linux hosts; extract it
+    and add its root to PATH`"| INST
+    INP -->|"read by bflat build"| INST
+    WG --->|"`winget route, Windows:
+    winget install bflat`"| INST
+    INST -->|"bflat build writes"| OUT

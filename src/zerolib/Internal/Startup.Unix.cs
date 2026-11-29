@@ -28,17 +28,22 @@ namespace Internal.Runtime.CompilerHelpers
         static sbyte** s_argv;
 
         /// <summary>
-        /// Stores the process argument count and argument vector for <see cref="GetMainMethodArguments"/>.
+        /// Stores the argument count and argument vector it receives for <see cref="GetMainMethodArguments"/>
+        /// [src/zerolib/Internal/Startup.Unix.cs:L30-34].
         /// </summary>
-        /// <param name="argc">The argument count, including <c>argv[0]</c>.</param>
-        /// <param name="argv">The argument vector; the pointer is kept, and the strings it points to are not
-        /// copied.</param>
+        /// <param name="argc">The argument count, including <c>argv[0]</c>
+        /// [src/zerolib/Internal/Startup.Unix.cs:L38-39].</param>
+        /// <param name="argv">The argument vector; only the pointer is kept
+        /// [src/zerolib/Internal/Startup.Unix.cs:L30-34], so when <paramref name="argc"/> is greater than 1 the
+        /// vector and the strings at indexes 1 to <c>argc - 1</c> must stay readable until
+        /// <see cref="GetMainMethodArguments"/> has copied them [src/zerolib/Internal/Startup.Unix.cs:L38-42].</param>
         /// <remarks>
         /// <para>Writes the process-wide statics <c>s_argc</c> and <c>s_argv</c> and validates nothing
-        /// [src/zerolib/Internal/Startup.Unix.cs:L27-34].</para>
+        /// [src/zerolib/Internal/Startup.Unix.cs:L27-34]. It must run before <see cref="GetMainMethodArguments"/>,
+        /// which reads those statics [src/zerolib/Internal/Startup.Unix.cs:L38-41].</para>
         /// <para>Assumption: compiler-generated startup code calls it with the values that <c>main</c> receives
         /// (reason: no caller exists in the repository
-        /// [`git grep -n InitializeCommandLineArgs 5c2a614 -- src`: declarations only]; Linux executables built
+        /// [`git grep -n -e InitializeCommandLineArgs --and --not -e 'internal static unsafe void InitializeCommandLineArgs' 5c2a614 -- src`: no match]; Linux executables built
         /// with a standard library other than DotNet bind <c>main</c> to <c>__managed__Main</c>
         /// [src/bflat/BuildCommand.cs:L899], [src/bflat/BuildCommand.cs:L919],
         /// [src/bflat/BuildCommand.cs:L934-935]).</para>
@@ -50,25 +55,40 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Builds the argument array passed to the program's <c>Main</c>.
+        /// Returns a new string array holding the arguments after <c>argv[0]</c>
+        /// [src/zerolib/Internal/Startup.Unix.cs:L36-44] of the vector that <see cref="InitializeCommandLineArgs"/>
+        /// stored [src/zerolib/Internal/Startup.Unix.cs:L30-34].
         /// </summary>
-        /// <returns>A new array of the arguments after <c>argv[0]</c>, each converted with the <c>String(sbyte*)</c>
-        /// constructor, whose ZeroLib implementation reads up to the first zero byte
-        /// [src/zerolib/Internal/Startup.Unix.cs:L38-44], [src/zerolib/System/String.cs:L55-60].</returns>
+        /// <returns>A new array of length <c>s_argc - 1</c> whose element <c>i - 1</c>, for <c>i</c> from 1 to
+        /// <c>s_argc - 1</c>, is created from <c>s_argv[i]</c> with <c>new string(sbyte*)</c>
+        /// [src/zerolib/Internal/Startup.Unix.cs:L38-44], that is, with the <c>extern</c> <c>InternalCall</c>
+        /// constructor <c>String(sbyte*)</c> [src/zerolib/System/String.cs:L54-55].</returns>
         /// <remarks>
+        /// <para>Unchecked ordering precondition: <see cref="InitializeCommandLineArgs"/> has run first, because
+        /// this method reads the statics <c>s_argc</c> and <c>s_argv</c> [src/zerolib/Internal/Startup.Unix.cs:L38-41],
+        /// which have no initializer [src/zerolib/Internal/Startup.Unix.cs:L27-28] and which that method stores
+        /// [src/zerolib/Internal/Startup.Unix.cs:L30-34].</para>
         /// <para>Unchecked precondition: <c>argc</c> is at least 1, because the array length is <c>s_argc - 1</c>
-        /// [src/zerolib/Internal/Startup.Unix.cs:L38] (TS-32). With <c>argc</c> 0 the requested length is negative.
+        /// [src/zerolib/Internal/Startup.Unix.cs:L38] (TS-32). With <c>argc</c> 0 the requested length is negative
+        /// [src/zerolib/Internal/Startup.Unix.cs:L38].
         /// Assumption: that allocation fails fast through <c>RhpNewArray</c>, which rejects a negative count
         /// [src/zerolib/Internal/Stubs.cs:L89-90] (reason: how the compiler lowers array allocation is not in the
         /// repository).</para>
-        /// <para>Each call allocates a new array and new strings, which are never freed: ZeroLib has no GC
-        /// [src/zerolib/README.md:L6].</para>
+        /// <para>Unchecked lifetime precondition: when <c>argc</c> is greater than 1, the argument vector and the
+        /// strings at indexes 1 to <c>argc - 1</c> stay readable until this method has copied them, because
+        /// <see cref="InitializeCommandLineArgs"/> stores only the pointer [src/zerolib/Internal/Startup.Unix.cs:L30-34]
+        /// and this method reads them through it [src/zerolib/Internal/Startup.Unix.cs:L39-42].</para>
+        /// <para>A successful call creates a new array and one string for each argument it copies, if any: with
+        /// <c>argc</c> 1 it creates an empty array and no string [src/zerolib/Internal/Startup.Unix.cs:L38-42].
+        /// None of them is freed: ZeroLib has no GC [src/zerolib/README.md:L6].</para>
         /// <para>Assumption: the extern <c>String(sbyte*)</c> constructor runs the private <c>Ctor(sbyte*)</c>
         /// declared beside it (reason: how the compiler binds <c>InternalCall</c> string constructors is ILCompiler
-        /// behaviour, outside the repository).</para>
+        /// behaviour, outside the repository). Under that assumption each string at indexes 1 to <c>argc - 1</c>
+        /// must also be zero-terminated, because <c>Ctor(sbyte*)</c> reads up to the first zero byte
+        /// [src/zerolib/System/String.cs:L57-60].</para>
         /// <para>Assumption: compiler-generated startup code calls it after <see cref="InitializeCommandLineArgs"/>
-        /// (reason: no caller exists in the repository
-        /// [`git grep -n GetMainMethodArguments 5c2a614 -- src`: declarations only]).</para>
+        /// and passes the returned array to the program's <c>Main</c> (reason: no caller exists in the repository
+        /// [`git grep -n -e GetMainMethodArguments --and --not -e 'internal static string\[\] GetMainMethodArguments()' 5c2a614 -- src`: no match]).</para>
         /// </remarks>
         internal static string[] GetMainMethodArguments()
         {

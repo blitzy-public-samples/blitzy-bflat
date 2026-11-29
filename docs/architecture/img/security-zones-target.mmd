@@ -2,41 +2,55 @@
 config:
   flowchart:
     useMaxWidth: false
+    wrappingWidth: 480
+    rankSpacing: 70
 ---
 %% security-zones-target: Proposal
-%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility.
+%% Its wrappingWidth exceeds the longest written node label line, so node labels break only where this source breaks them and never inside a hyphenated word or ID; its rankSpacing widens the gaps between columns so that every line reaches its target clear of other boxes.
 flowchart LR
     subgraph Entry["Caller entry (Proposal)"]
-        CL["Approved NYPA callers<br/>connection method to be defined"]
+        CL["`Approved NYPA callers
+connection method to be defined`"]
         EN["Microsoft Entra ID, NYPA tenant"]
         GW["API Management, internal mode"]
     end
     subgraph Cl["AKS cluster (Proposal)"]
         subgraph NsS["Namespace submission (Proposal)"]
-            SS["Submission service<br/>inbound only from API Management"]
-        end
-        %% Zone properties sit in the node label: a multi-line subgraph title renders over the node and is cut off.
-        subgraph Z3T["Z3 compile Job pods, namespace compile-jobs, no inbound path (Proposal)"]
-            JP["Stage, bflat, publish<br/>BFLAT_HOME fixed in the image, no caller-set environment<br/>bflat makes no network call<br/>no projected token for bflat, to be verified, R-36"]
-        end
-        subgraph Z2T["Z2 build-agents namespace, workload identity (Proposal)"]
-            BA["Build agents and self-hosted runners<br/>no inbound path"]
+            SS["`Submission service
+inbound only from API Management's subnet, network policy`"]
         end
         subgraph Node["Node level, outside pod network policy (Proposal)"]
             KUB["kubelet image pull"]
             NLA["Node log agent"]
         end
-        KAS["Kubernetes API server<br/>endpoint access to be defined"]
+        %% Zone properties sit in the node label: a multi-line subgraph title renders over the node and is cut off.
+        subgraph Z3T["Z3 compile Job pods, namespace compile-jobs, no inbound path (Proposal)"]
+            JP["`Stage, bflat, publish
+BFLAT_HOME fixed in the image, no caller-set environment
+bflat makes no network call
+no projected token for bflat, to be verified, R-36
+pod egress only to cluster DNS, the Entra ID token endpoint
+and the Blob private endpoint, network policy`"]
+        end
+        subgraph Z2T["Z2 build-agents namespace, workload identity (Proposal)"]
+            BA["`Build agents and self-hosted runners
+no inbound path`"]
+        end
+        KAS["`Kubernetes API server
+endpoint access to be defined`"]
         DNS["Cluster DNS"]
     end
-    subgraph Pe["Private endpoints (Proposal)"]
+    subgraph Pe["Private endpoints with private DNS zones (Proposal)"]
         BL[("Blob Storage")]
-        AC[("ACR")]
         KVT["Key Vault"]
+        AC[("ACR")]
     end
     FWT["Azure Firewall, FQDN allowlist (Proposal)"]
     MO["Azure Monitor and Log Analytics (Proposal)"]
     subgraph Z1T["Z1 upstream (existing)"]
+        %% Layout only: LR stacks the four upstream services in one column, which keeps the image compact.
+        direction LR
         U1["GitHub Packages"]
         U2["GitHub Releases"]
         U3["nuget.org (assumption)"]
@@ -46,26 +60,30 @@ flowchart LR
         TE["Produced binaries on Windows, Linux and UEFI"]
     end
 
-    CL -->|"token request"| EN
+    %% Layout only: extra dashes lengthen a link (--->, ---->, -..->, -...->) and move its target one or more columns further right, so that every line reaches its target clear of other boxes and titles.
+    %% The order of the declarations and of the edge groups below is part of the same layout. Neither carries meaning.
     CL -->|"HTTPS, the only entry"| GW
+    CL -->|"token request"| EN
     GW -->|"validated caller identity"| SS
     %% The submission service's egress is drawn in full so that this view agrees with the placement and exposure table.
-    SS -->|"cluster DNS"| DNS
     SS -->|"Jobs and Pods, Role on compile-jobs"| KAS
-    SS -->|"token endpoint, workload identity"| EN
-    SS -->|"Blob private endpoint"| BL
-    JP -->|"cluster DNS"| DNS
-    JP -->|"token endpoint, workload identity"| EN
-    JP -->|"stage and publish only, not bflat"| BL
+    SS --->|"cluster DNS"| DNS
+    SS -->|"token endpoint, workload identity, Azure Firewall allowlist"| EN
+    SS ---->|"Blob private endpoint"| BL
+    CL -..->|"conditional read of own output path, own Entra identity, R-35"| BL
     %% Connection edges point from the side that opens the connection: the kubelet opens the pull to the ACR private endpoint.
-    KUB -.->|"image pull, cluster pull identity, node-level path"| AC
-    KUB -.->|"starts the Job containers"| JP
+    KUB -...->|"image pull, cluster pull identity, node-level path"| AC
+    KUB -...->|"starts the Job containers"| JP
     JP -.->|"container output on the node"| NLA
-    NLA -.->|"node-level path, ingestion endpoints to be defined"| MO
-    BA -->|"workload identity"| KVT
-    BA -->|"push layout images"| AC
-    BA -->|"mirror content"| BL
-    BA -->|"egress only via"| FWT
+    NLA -.->|"node-level path, allowlisted endpoints or a private link scope, to be defined, R-40"| MO
     FWT -->|"FQDN allowlist"| Z1T
-    CL -.->|"conditional Blob read, R-35"| BL
-    BL -.->|"produced binaries leave the cluster"| Z4T
+    BA -->|"workload identity"| KVT
+    BA -->|"upstream egress only through"| FWT
+    BA --->|"token endpoint, workload identity, Azure Firewall allowlist"| EN
+    BA --->|"mirror content"| BL
+    BA ---->|"push layout images"| AC
+    JP --->|"stage and publish only, not bflat"| BL
+    JP ---->|"token endpoint, workload identity"| EN
+    JP --->|"cluster DNS"| DNS
+    %% Layout only: the invisible link places Z4 beside Z1, outside the cluster; it is not a relationship.
+    Z1T ~~~ Z4T

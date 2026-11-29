@@ -25,8 +25,9 @@ namespace Internal.Runtime.CompilerHelpers
     unsafe partial class StartupCodeHelpers
     {
         /// <summary>
-        /// Ignores its parameters: on Windows the arguments for <c>Main</c> are read later from the process command line
-        /// by <see cref="GetMainMethodArguments"/>.
+        /// Does nothing and ignores both parameters [src/zerolib/Internal/Startup.Windows.cs:L27-30].
+        /// <see cref="GetMainMethodArguments"/> obtains its argument count and vector from the process command line
+        /// instead [src/zerolib/Internal/Startup.Windows.cs:L34-35].
         /// </summary>
         /// <param name="argc">Not meaningful and not used: the C runtime did not start the process
         /// [src/zerolib/Internal/Startup.Windows.cs:L29]. Windows executables built against ZeroLib are linked with the entry
@@ -44,7 +45,8 @@ namespace Internal.Runtime.CompilerHelpers
         }
 
         /// <summary>
-        /// Builds the arguments passed to <c>Main</c> from the process command line.
+        /// Parses the process command line from <c>GetCommandLineW</c> and returns its arguments after the first as a
+        /// new string array [src/zerolib/Internal/Startup.Windows.cs:L32-50].
         /// </summary>
         /// <returns>A new array holding, in order, every argument that
         /// <c>CommandLineToArgvW(GetCommandLineW(), &amp;argc)</c> returns except the first (index 0)
@@ -62,10 +64,13 @@ namespace Internal.Runtime.CompilerHelpers
         /// method relies on a non-null result and a count of at least 1; with a count of 0 the requested length is negative
         /// [src/zerolib/Internal/Startup.Windows.cs:L35-46]. The buffer that <c>CommandLineToArgvW</c> returns is never
         /// released [src/zerolib/Internal/Startup.Windows.cs:L35-50].</para>
-        /// <para>Each call parses the command line again and allocates a new array and new strings, none of which is freed:
+        /// <para>Each successful call parses the command line again and creates a new array and one string for each
+        /// argument it copies, if any: with a count of 1 it creates an empty array and no string
+        /// [src/zerolib/Internal/Startup.Windows.cs:L35-47]. None of them is freed:
         /// "We don't have a GC. This is all memory leaks." [src/zerolib/README.md:L6].</para>
         /// <para>Assumption: the compiler routes the <c>String(char*)</c> constructor to <c>Ctor(char*)</c>, and
-        /// compiler-generated startup code calls this method (reason: the constructor is an <c>InternalCall</c> with no body
+        /// compiler-generated startup code calls this method and passes the returned array to the program's <c>Main</c>
+        /// (reason: the constructor is an <c>InternalCall</c> with no body
         /// [src/zerolib/System/String.cs:L40-41], nothing in the repository calls this method
         /// [`git grep -n -e GetMainMethodArguments --and --not -e 'internal static string\[\] GetMainMethodArguments()' 5c2a614 -- src`: no match],
         /// and both are ILCompiler behaviour).</para>
