@@ -1,0 +1,25 @@
+%% deployment-view-as-is: observed in code
+flowchart TB
+    subgraph WS["Developer workstation"]
+        INST["Unzipped bflat archive on PATH<br/>bflat binary, ref/, lib/, bin/"]
+        WD["Sources and outputs in the working directory"]
+    end
+    subgraph Runner["GitHub-hosted ubuntu-latest runner (existing)"]
+        JOB["Workflow job build_and_test<br/>BuildLayouts, debloat, symbols, archives<br/>tests in CI mode, tag and release in CD mode"]
+        LAYS[("layouts/ for four hosts")]
+    end
+    subgraph GH["GitHub services (existing)"]
+        GP["GitHub Packages, bflattened feed (existing)"]
+        GRU["GitHub Releases of bflattened/runtime and bflattened/blobs (existing)"]
+        ART["Actions artifact storage (existing)"]
+        GRB["GitHub Releases of bflat (existing)"]
+    end
+    WG["winget (existing)"]
+    JOB -->|"authenticated package restore"| GP
+    JOB -->|"release-asset downloads"| GRU
+    JOB -->|"writes"| LAYS
+    JOB -->|"upload-artifact"| ART
+    JOB -->|"draft release and assets, CD mode"| GRB
+    GRB -->|"download, unzip, add to PATH"| INST
+    WG -->|"winget install bflat, Windows"| INST
+    INST -->|"compiles"| WD

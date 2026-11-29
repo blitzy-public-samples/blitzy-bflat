@@ -1,0 +1,14 @@
+%% sequence-link-failure-as-is: observed in code
+sequenceDiagram
+    actor INV as Invoker (developer shell, build script or CI step)
+    participant BF as bflat
+    participant LLD as lld
+    participant FS as File system beside the output
+    INV->>BF: bflat build
+    BF->>FS: object file, and exports file for a shared library
+    BF->>LLD: start and wait with no timeout
+    LLD-->>BF: non-zero exit code
+    BF->>FS: delete the object file, failure ignored
+    BF->>FS: delete the exports file if one exists, failure ignored
+    Note over BF: llvm-objcopy skipped because lld did not return 0
+    BF-->>INV: lld's exit code, passed through

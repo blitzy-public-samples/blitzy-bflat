@@ -1,0 +1,39 @@
+%% building-block-view-level2-as-is: observed in code
+flowchart LR
+    subgraph Compiler["bflat compiler process, src/bflat"]
+        CLI["CLI host<br/>Program.cs, CommandBase.cs"]
+        OPT["Option catalogue<br/>CommonOptions.cs"]
+        FE["C# front end<br/>ILBuildCommand.cs, Roslyn"]
+        BR["Type-system bridge<br/>BflatTypeSystemContext.cs"]
+        ENG["Native compilation engine<br/>BuildCommand.cs, ILCompiler and RyuJIT"]
+        PIP["Interop policy<br/>ConfigurablePInvokePolicy.cs"]
+        ISA["ISA configurator<br/>InstructionSetHelpers.cs"]
+        LNK["Link and symbol stage<br/>BuildCommand.cs"]
+        PW["PerfWatch<br/>PerfWatch.cs, phase timer<br/>active only under BFLAT_TIMINGS"]
+    end
+
+    LLD["lld<br/>child process"]
+    OBJ["llvm-objcopy<br/>child process"]
+    ILA["IL assembly<br/>build-il output"]
+    NAT["Native executable, shared library or .efi image"]
+
+    CLI -->|"build or build-il verb"| OPT
+    OPT -->|"inputs, references, resources, defines"| FE
+    %% build-il writes to -o or, without it, to a name derived from the first input or the current directory
+    FE -->|"build-il: emits IL to the output file"| ILA
+    %% the PDB is embedded unless --no-debug-info turns debug information off
+    FE -->|"build: in-memory PE, PDB embedded by default"| BR
+    BR -->|"compiled module"| ENG
+    PIP -->|"direct or lazy P/Invoke"| ENG
+    ISA -->|"instruction-set support"| ENG
+    ENG -->|"object file, exports file for shared libraries; skipped with -c"| LNK
+    LNK -->|"spawns, waits with no timeout"| LLD
+    LNK -.->|"three passes after lld returns 0, Linux targets with --separate-symbols"| OBJ
+    LLD -->|"writes"| NAT
+    OBJ -.->|"writes .dwo, strips the output, adds debuglink"| NAT
+
+    %% phase names as passed to PerfWatch
+    PW -.->|"Total"| CLI
+    PW -.->|"Create IL compilation, GetEntryPoint, C# compiler emit"| FE
+    PW -.->|"Scanner, Native compile"| ENG
+    PW -.->|"Link, Objcopy"| LNK

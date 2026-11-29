@@ -1,0 +1,40 @@
+%% building-block-view-level1-target: Proposal
+flowchart TB
+    subgraph Target["bflat build service on AKS (Proposal)"]
+        ENTRA["Microsoft Entra ID (Proposal)"]
+        APIM["API Management, internal mode (Proposal)"]
+        SUB["Submission service, .NET 10 (Proposal)"]
+        JOB["Compile Job running the unchanged bflat (Proposal)"]
+        IMG["Layout image in ACR, one per host and bflat version (Proposal)"]
+        AGT["Build agents and self-hosted runners (Proposal)"]
+        MIR["Artifact mirror with recorded digests (Proposal)"]
+        BLOB[("Blob Storage (Proposal)")]
+        KV["Key Vault with workload identity (Proposal)"]
+        MON["Azure Monitor with Log Analytics (Proposal)"]
+        NET["Azure Firewall, network policies and private endpoints (Proposal)"]
+    end
+    subgraph Z1["Z1 upstream services (existing)"]
+        GP["GitHub Packages (existing)"]
+        GR["GitHub Releases (existing)"]
+        NUO["nuget.org (existing, assumption)"]
+        GHA["GitHub Actions service (existing)"]
+    end
+    ENTRA -->|"tokens validated by"| APIM
+    APIM -->|"validated caller identity"| SUB
+    SUB -->|"creates and reads Jobs, namespace-scoped Role"| JOB
+    SUB -->|"manifests and status records"| BLOB
+    JOB -->|"runs from"| IMG
+    JOB -->|"stages inputs, publishes outputs"| BLOB
+    JOB -.->|"container output via the node log agent"| MON
+    AGT -->|"reads the GitHub credential"| KV
+    AGT -->|"fetches and verifies"| MIR
+    MIR -->|"held in"| BLOB
+    AGT -->|"builds and pushes"| IMG
+    AGT -->|"egress only via"| NET
+    NET -->|"FQDN allowlist"| GP
+    NET --> GR
+    NET --> NUO
+    NET --> GHA
+    NET -.->|"private endpoint"| BLOB
+    NET -.->|"private endpoint"| KV
+    NET -.->|"private endpoint"| IMG

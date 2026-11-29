@@ -1,0 +1,27 @@
+%% building-block-view-level1-as-is: observed in code
+flowchart TB
+    WF["CI/CD workflow<br/>.github/workflows/cicd.yml"]
+    LBD["Layout builder<br/>src/bflat/bflat.csproj, target BuildLayouts"]
+    subgraph Repo["Repository modules"]
+        CC["bflat compiler<br/>src/bflat"]
+        ZL["ZeroLib<br/>src/zerolib"]
+        DBL["debloat<br/>src/debloat"]
+        TH["Test harness<br/>src/bflat.Tests"]
+    end
+    LAY[("layouts/ contract<br/>one folder per host with bflat, ref/, lib/, bin/")]
+    NOTE["No ProjectReference between the projects:<br/>they integrate through the layouts/ folder,<br/>rooted by LayoutsDirectory in src/Directory.Build.props"]
+
+    WF -->|"runs BuildLayouts"| LBD
+    WF -->|"runs debloat"| DBL
+    WF -->|"runs tests, CI mode only"| TH
+    WF -->|"archives and uploads, releases in CD mode only"| LAY
+    LBD -->|"SDK build, then self-compile with the SDK-built bflat"| CC
+    LBD -->|"runs build-il over the sources of"| ZL
+    LBD -->|"downloads, extracts and writes bflat into each host folder"| LAY
+    ZL -->|"zerolib.dll in lib per OS and architecture, and ref/zerolib.dll"| LAY
+    DBL -->|"compacts each host's lib/ in the workflow"| LAY
+    TH -->|"runs the layout compiler for its OS and architecture"| LAY
+    NOTE -.- LAY
+
+    classDef note fill:#ffffff,stroke:#888888,stroke-dasharray:5 5
+    class NOTE note
