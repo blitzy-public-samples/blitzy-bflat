@@ -1,0 +1,55 @@
+---
+config:
+  sequence:
+    useMaxWidth: false
+    wrap: true
+    width: 180
+---
+%% The config above keeps the PNG at native width with wrapped labels, so the text stays legible
+sequenceDiagram
+    actor DEV as Contributor
+    participant WF as GitHub Actions workflow (cicd.yml)
+    participant MSB as MSBuild (dotnet build)
+    participant GR as GitHub Releases (existing)
+    participant CACHE as Download cache (DownloadCachePath)
+    participant GP as GitHub Packages (existing)
+    participant NU as nuget.org (existing, assumption)
+    participant OUT as SDK output folder (OutputPath)
+    participant SDKB as SDK-built bflat (RunCommand)
+    participant LAY as layouts folder per host
+    participant ART as Actions artifact storage (existing)
+
+    alt contributor
+        DEV->>MSB: dotnet build src/bflat/bflat.csproj -t:BuildLayouts
+    else workflow CI mode, no release version
+        WF->>MSB: dotnet build src/bflat/bflat.csproj -t:BuildLayouts -c:Release
+    else workflow CD mode, release version given
+        WF->>MSB: dotnet build src/bflat/bflat.csproj -t:BuildLayouts -c:Release -p:Version=VERSION
+    end
+    Note over MSB: implicit restore of dotnet build, in a target order the .NET SDK defines, not the repository (assumption, reason in the caption)
+    MSB->>MSB: restore collects the package references (CollectPackageReferences)
+    MSB->>GR: DownloadRuntimeArtifacts and DownloadBlobs, AfterTargets CollectPackageReferences, each only when its family's versioned ZIPs are not all cached
+    GR-->>CACHE: release ZIPs, no checksum step
+    MSB->>GP: after collection, restore retrieves BFlat.Compiler (authenticated)
+    MSB->>NU: the other packages, only if the package-source configuration includes nuget.org (assumption)
+    Note over MSB: BuildLayouts depends on the SDK Build
+    MSB->>OUT: SDK Build compiles bflat to run on the .NET runtime into this folder
+    MSB->>OUT: then CreateCompilerLayout (BuildDependsOn) unzips the SDK host's compiler, blobs, refs and libraries from the cache beside bflat, semaphore-guarded
+    Note over MSB,LAY: the declared per-host semaphore output is never created, so no host is skipped as up to date
+    loop each host: windows-x64, windows-arm64, linux-glibc-x64, linux-glibc-arm64
+        MSB->>GR: re-invoked per host: its download targets, each skipped while the versioned ZIPs are cached
+        MSB->>LAY: extract compiler, blobs, refs and libraries from the cache, guarded by semaphores
+        MSB->>SDKB: build @runbflat.rsp, self-compile for the host with --no-pie
+        SDKB-->>LAY: bflat or bflat.exe for the host
+        MSB->>LAY: create the uefi and windows x86 lib folders if absent
+        MSB->>SDKB: eight build-il --deterministic --stdlib:none runs in src/zerolib
+        SDKB-->>LAY: seven lib zerolib.dll files and ref/zerolib.dll
+    end
+    Note over WF,LAY: GitHub Actions workflow only, in both CI and CD modes, after either build step
+    WF->>LAY: debloat each host's lib folder
+    WF->>LAY: prepare symbols: split Linux symbols with llvm-objcopy from apt, move Windows PDBs
+    opt CD mode only (release version given)
+        WF->>LAY: inject the release license
+    end
+    WF->>LAY: create archives
+    WF->>ART: upload each archive with actions/upload-artifact@v4, in both modes

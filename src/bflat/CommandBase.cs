@@ -18,9 +18,46 @@ using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Threading.Tasks;
 
+/// <summary>
+/// Synchronous base for bflat's verb handlers: adapts System.CommandLine's <see cref="ICommandHandler"/> to one <see cref="Handle"/> method that returns the process exit code [src/bflat/CommandBase.cs:L21-25].
+/// </summary>
+/// <remarks>
+/// Template method: the <c>build</c> verb [src/bflat/BuildCommand.cs:L41] and the <c>build-il</c> verb [src/bflat/ILBuildCommand.cs:L34] derive from this type and implement <see cref="Handle"/>.
+/// Both invocation entry points forward to <see cref="Handle"/> on the calling thread [src/bflat/CommandBase.cs:L23-24]; no asynchronous work is done.
+/// </remarks>
 internal abstract class CommandBase : ICommandHandler
 {
+    /// <summary>
+    /// Runs the verb synchronously and wraps its exit code in a completed task [src/bflat/CommandBase.cs:L23].
+    /// </summary>
+    /// <param name="context">The invocation context whose parse result is passed to <see cref="Handle"/> [src/bflat/CommandBase.cs:L23].</param>
+    /// <returns>An already completed <see cref="Task{TResult}"/> whose result is the exit code <see cref="Handle"/> returned [src/bflat/CommandBase.cs:L23].</returns>
+    /// <exception cref="System.NotImplementedException">Thrown when the verb's handler throws it: <c>build</c> on a host OS other than Windows or Linux [src/bflat/BuildCommand.cs:L176].</exception>
+    /// <exception cref="System.Runtime.CompilerServices.SwitchExpressionException">Thrown when the verb's handler throws it: <c>build</c> on a host architecture other than x64 or arm64, which has no switch arm [src/bflat/BuildCommand.cs:L178-182].</exception>
+    /// <exception cref="System.Exception">Thrown when the verb's handler throws it: <c>build</c> with an unsupported <c>--arch</c> [src/bflat/BuildCommand.cs:L192] or <c>--os</c> [src/bflat/BuildCommand.cs:L203], or an <c>-m</c> instruction set that cannot be configured [src/bflat/InstructionSetHelpers.cs:L85], [src/bflat/InstructionSetHelpers.cs:L158-203]; either verb with an unrecognised <c>--langversion</c> [src/bflat/ILBuildCommand.cs:L193-196].</exception>
+    /// <exception cref="System.NotSupportedException">Thrown when the verb's handler throws it: <c>build</c> when computing the optimistic instruction set meets an invalid implication [src/bflat/InstructionSetHelpers.cs:L275].</exception>
+    /// <remarks>
+    /// <see cref="Handle"/> is evaluated before the task is created, so an exception from the verb propagates directly to the caller instead of being returned as a faulted task [src/bflat/CommandBase.cs:L23].
+    /// </remarks>
     public Task<int> InvokeAsync(InvocationContext context) => Task.FromResult(Handle(context.ParseResult));
+    /// <summary>
+    /// Runs the verb synchronously and returns its exit code [src/bflat/CommandBase.cs:L24].
+    /// </summary>
+    /// <param name="context">The invocation context whose parse result is passed to <see cref="Handle"/> [src/bflat/CommandBase.cs:L24].</param>
+    /// <returns>The exit code <see cref="Handle"/> returned [src/bflat/CommandBase.cs:L24].</returns>
+    /// <exception cref="System.NotImplementedException">Thrown when the verb's handler throws it: <c>build</c> on a host OS other than Windows or Linux [src/bflat/BuildCommand.cs:L176].</exception>
+    /// <exception cref="System.Runtime.CompilerServices.SwitchExpressionException">Thrown when the verb's handler throws it: <c>build</c> on a host architecture other than x64 or arm64, which has no switch arm [src/bflat/BuildCommand.cs:L178-182].</exception>
+    /// <exception cref="System.Exception">Thrown when the verb's handler throws it: <c>build</c> with an unsupported <c>--arch</c> [src/bflat/BuildCommand.cs:L192] or <c>--os</c> [src/bflat/BuildCommand.cs:L203], or an <c>-m</c> instruction set that cannot be configured [src/bflat/InstructionSetHelpers.cs:L85], [src/bflat/InstructionSetHelpers.cs:L158-203]; either verb with an unrecognised <c>--langversion</c> [src/bflat/ILBuildCommand.cs:L193-196].</exception>
+    /// <exception cref="System.NotSupportedException">Thrown when the verb's handler throws it: <c>build</c> when computing the optimistic instruction set meets an invalid implication [src/bflat/InstructionSetHelpers.cs:L275].</exception>
     public int Invoke(InvocationContext context) => Handle(context.ParseResult);
+    /// <summary>
+    /// Performs the verb for one parsed command line; the <c>build</c> [src/bflat/BuildCommand.cs:L146] and <c>build-il</c> [src/bflat/ILBuildCommand.cs:L62] verbs override this abstract method [src/bflat/CommandBase.cs:L25].
+    /// </summary>
+    /// <param name="result">The parse result of the verb's command line, which both invocation entry points take from the invocation context [src/bflat/CommandBase.cs:L23-24].</param>
+    /// <returns>The process exit code: 0 for success, non-zero for a failure the verb reports by its exit code [src/bflat/BuildCommand.cs:L146-1069], [src/bflat/ILBuildCommand.cs:L62-129].</returns>
+    /// <remarks>
+    /// The <c>build</c> and <c>build-il</c> overrides define the specific non-zero codes they return.
+    /// A failure the verb raises as an exception is not returned as a code: it propagates from this method through <see cref="Invoke"/> and <see cref="InvokeAsync"/>, which document the exception types [src/bflat/CommandBase.cs:L23-24].
+    /// </remarks>
     public abstract int Handle(ParseResult result);
 }

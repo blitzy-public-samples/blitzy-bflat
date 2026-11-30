@@ -1,0 +1,49 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+    wrappingWidth: 260
+    nodeSpacing: 90
+    rankSpacing: 110
+---
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
+%% wrappingWidth, nodeSpacing and rankSpacing are render configuration only: they keep labels from breaking at a hyphen and give every edge room to reach its own target
+flowchart TB
+    subgraph Target["bflat build service on AKS (Proposal)"]
+        ENTRA["Microsoft Entra ID (Proposal)"]
+        APIM["API Management, internal mode, per-caller rate limit to be defined (Proposal)"]
+        SUB["Submission service, .NET 10 (Proposal)"]
+        JOB["Compile Job, one per accepted request, running the unchanged bflat (Proposal)"]
+        MON["Azure Monitor with Log Analytics (Proposal)"]
+        IMG["Layout image in ACR, one per Linux host layout and bflat version (Proposal)"]
+        AGT["Build agents and self-hosted runners (Proposal)"]
+        MIR["Artifact mirror with recorded digests (Proposal)"]
+        BLOB[("Blob Storage (Proposal)")]
+        KV["Key Vault with workload identity (Proposal)"]
+        NET["Azure Firewall, network policies and private endpoints (Proposal)"]
+    end
+    subgraph Z1["Z1 upstream services (existing)"]
+        GP["GitHub Packages (existing)"]
+        GR["GitHub Releases (existing)"]
+        NUO["nuget.org (existing, assumption)"]
+        GHA["GitHub Actions service (existing)"]
+    end
+    ENTRA -->|"tokens validated by"| APIM
+    APIM -->|"validated caller identity"| SUB
+    SUB -->|"creates and reads Jobs through the Kubernetes API, namespace-scoped Role"| JOB
+    SUB -->|"manifests and status records, through the Blob private endpoint"| BLOB
+    JOB -->|"runs from, pulled by the kubelet through the ACR private endpoint"| IMG
+    JOB -->|"stages inputs, publishes outputs, through the Blob private endpoint"| BLOB
+    JOB -.->|"container output via the node log agent"| MON
+    AGT -->|"reads the GitHub credential through the Key Vault private endpoint"| KV
+    AGT -->|"fetches and verifies"| MIR
+    MIR -->|"held in"| BLOB
+    AGT -->|"builds and pushes through the ACR private endpoint"| IMG
+    AGT -->|"upstream egress only via the firewall"| NET
+    NET -->|"FQDN allowlist"| GP
+    NET --> GR
+    NET --> NUO
+    NET --> GHA
+    %% Layout only, drawing nothing: the invisible links below and the declaration of Azure Monitor right after the Compile Job place Blob Storage and the firewall below Key Vault, which sets the Z1 services in one row under the firewall, so that no edge passes behind another box or label
+    KV ~~~ BLOB
+    KV ~~~ NET

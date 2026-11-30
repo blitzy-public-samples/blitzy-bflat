@@ -1,0 +1,180 @@
+---
+config:
+  sequence:
+    useMaxWidth: false
+    wrap: true
+---
+%% Natural size and wrapped text keep the PNG legible under the fixed render recipe, which sets no width
+%% The caller is a box, not a stick figure, because the wrapped stick-figure label overlapped the figure's legs and the first note's border.
+sequenceDiagram
+    participant C as Approved caller (Proposal)
+    participant E as Microsoft Entra ID (Proposal)
+    participant G as API Management (Proposal)
+    participant S as Submission service (Proposal)
+    participant K as Kubernetes API (Proposal)
+    box Compile Job pod attempt (Proposal)
+        participant ST as Stage init container (Proposal)
+        participant BF as bflat main container (Proposal)
+        participant W as emptyDir work root, src/ and out/ (Proposal)
+        participant PU as Publish step, R-33 (Proposal)
+    end
+    participant B as Blob Storage (Proposal)
+
+    Note over C,B: Proposal, design only, not built
+
+    C->>E: token request
+    E-->>C: OAuth 2.0 bearer access with role claims
+    C->>G: POST /v1/compile-jobs with sourceUri, targetOs, targetArch, optional libc and options
+    alt token missing or invalid
+        G-->>C: 401 with error body
+    else role compile.submit missing
+        G-->>C: 403 with error body
+    else per-caller rate limit exceeded, limit to be defined
+        G-->>C: 429 with Retry-After and error body
+    else accepted by the gateway
+        G->>S: request with validated tid and oid
+        alt unsupported target combination or option outside the allowlist
+            S-->>G: 400 with error body
+        else sourceUri outside the caller's storage scope
+            S-->>G: 403 with error body
+        else sourceUri inside the caller's storage scope
+            S->>B: list .cs blobs under sourceUri, sum sizes
+            alt a blob name would leave src/ after normalisation
+                S-->>G: 403 with error body for a name leaving src/
+            else sources larger than the limit, to be defined
+                S-->>G: 413 with error body
+            else empty source set
+                S-->>G: response not defined by the contract, R-34, no Job is created
+            else admitted
+                S->>B: write the manifest of blob names, version IDs and sizes to a protected control path that callers cannot write
+                S->>K: create Job, backoffLimit 0, restart policy Never, activeDeadlineSeconds to be defined
+                alt the cluster cannot create the Job
+                    S-->>G: 503 with error body
+                else Job created
+                    S-->>G: 202 Accepted with jobId, state Queued, statusUrl
+                end
+            end
+        end
+        G-->>C: the service's status and body,<br/>returned through API Management
+    end
+
+    S->>K: watch Jobs and list the namespace periodically, for every Job
+
+    par per-request execution, only for a Job created above
+        opt the Job was created, 202 returned
+            Note over K,B: the image sets BFLAT_HOME, the Job enables timings with BFLAT_TIMINGS, names only, callers set no environment
+            Note over S,B: the service derives the state from raw Job and container observations, first match wins
+            Note over S,B: Queued while scheduling, image pull and staging, deadline counted from Job start
+            Note over S,B: Pod discovery and attempt association, needed for the bflat container state, are open prerequisites, R-32, R-36
+            alt deadline reached before bflat starts
+                K-->>S: Job Failed condition, reason DeadlineExceeded, bflat container never started
+                S->>S: TimedOut, no exitCode, no startedAt
+            else Pod attempt created by the Job controller
+                alt Pod fails before bflat starts, for a reason other than staging
+                    K-->>S: Pod failed before the bflat container started
+                    S->>S: candidate Failed without exitCode, no startedAt
+                else the kubelet starts the stage init container
+                    Note over K,ST: the Job controller creates<br/>the Pod attempt, the kubelet<br/>starts the stage init container
+                    Note over S,B: prerequisite: the stage step obtains this Job's manifest by an authorised read of that manifest or a trusted delivery path, mechanism to be defined, R-36
+                    ST->>B: read exactly the manifest's blob versions with the Job's read identity
+                    alt staging fails, missing version or size mismatch
+                        K-->>S: Pod failed, stage init container terminated with failure
+                        S->>S: candidate Failed without exitCode, no startedAt
+                    else staged
+                        ST->>W: write each version into src/, size checked
+                        Note over ST,B: the stage init container exits 0, only then does the kubelet start the bflat main container
+                        K-->>S: bflat container running, start time
+                        S->>S: Running with startedAt
+                        BF->>W: read src/ as working directory, write the -o output, intermediates and diagnostics into out/
+                        alt deadline while bflat runs
+                            K-->>S: Job Failed condition, reason DeadlineExceeded, the running Pod is terminated
+                            S->>S: TimedOut, no exitCode, the termination code is not a bflat exit
+                        else bflat exits non-zero
+                            K-->>S: bflat container terminated, process exit code non-zero
+                            S->>S: candidate Failed with exitCode, R-34. Assumption: a container that a signal ends can report the same exit code as a process exit (reason: container runtime and Kubernetes exit-code reporting is external to the repository)
+                        else bflat terminated without a process exit
+                            K-->>S: bflat container terminated with a reason such as OOMKilled, no process exit
+                            S->>S: candidate Failed without exitCode
+                        else bflat exits 0
+                            K-->>S: bflat container terminated, process exit code 0
+                            S->>S: still Running while publication runs
+                            Note over K,B: after bflat exits, the publish step reads the publishable files from out/, trigger and mechanism to be defined, R-33
+                            PU->>W: read the publishable files from out/
+                            PU->>B: copy them to the Job's output path
+                            alt deadline during publication
+                                K-->>S: Job Failed condition, reason DeadlineExceeded
+                                S->>S: TimedOut with the genuine exitCode
+                            else publication fails, conditional on R-33
+                                Note over S,PU: the outcome reaches the service by a mechanism not yet selected, R-33
+                                S->>S: candidate Failed with exitCode 0, artifacts may be partial
+                            else publication completes, conditional on R-33
+                                Note over S,PU: the outcome reaches the service by a mechanism not yet selected, R-33
+                                S->>S: candidate Succeeded with exitCode 0
+                            end
+                        end
+                    end
+                end
+            end
+            Note over S,B: a candidate stays provisional until the Job's final condition is present, until then reads report no terminal state
+            Note over S,B: before persisting, the service reconciles with the Job's final condition, Failed with reason DeadlineExceeded takes precedence over every lower case
+            Note over S,B: the supported Kubernetes version and the observation strategy are to be defined
+            S->>K: re-read the Job until its final condition, Complete or Failed with its reason, is present
+            S->>S: final state by precedence
+            S->>B: write the terminal status record with jobId, owner, state, exitCode, timestamps and the files actually published
+            opt record write fails
+                loop until the record is written, while the Job remains
+                    S->>B: retry the record write, the Job is kept
+                end
+            end
+            alt record written
+                S->>K: delete the Job, only after its record is written
+            else ttlSecondsAfterFinished backstop, to be defined, removes the Job first
+                Note over S,K: no record, its status is lost, R-37
+            end
+        end
+    and caller reads, at any time, independent of execution
+        Note over C,G: rate limiting of the GET endpoints is unresolved, R-34
+        C->>G: GET /v1/compile-jobs/{jobId}
+        alt token missing or invalid
+            G-->>C: 401 with error body
+        else role compile.read missing
+            G-->>C: 403 with error body
+        else accepted by the gateway
+            G->>S: request with validated tid and oid
+            S->>B: look up the status record of jobId
+            opt no record yet
+                S->>K: get the live Job
+                S->>S: live Job: the same reconciliation as before persisting
+                Note over S,B: a terminal state only once the Job's final condition and the conditional publication evidence, R-33, are present, otherwise Queued or Running without finishedAt
+            end
+            Note over S,B: record reads by the service and the owner hand-off from live Job to record are open prerequisites, R-36, R-37
+            alt neither record nor live Job, or another caller's Job
+                S-->>G: 404 unknown jobId with error body
+            else caller is the owner
+                S-->>G: 200 with jobId, state,<br/>exitCode when bflat<br/>exited, startedAt<br/>when bflat started,<br/>finishedAt once<br/>terminal
+            end
+            G-->>C: the service's status and body,<br/>returned through API Management
+        end
+        C->>G: GET /v1/compile-jobs/{jobId}/artifacts
+        alt token missing or invalid, or role compile.read missing
+            G-->>C: 401 or 403 with error body
+        else accepted by the gateway
+            G->>S: request with validated tid and oid
+            S->>B: look up the status record of jobId
+            opt no record yet
+                S->>K: get the live Job
+                S->>S: live Job: the same reconciliation as before persisting
+                Note over S,B: a terminal state only once the Job's final condition and the conditional publication evidence, R-33, are present, otherwise Queued or Running without finishedAt
+            end
+            alt neither record nor live Job, or another caller's Job
+                S-->>G: 404 unknown jobId with error body
+            else owner, state not yet terminal or terminal evidence still pending
+                S-->>G: 409 with error body
+            else owner, terminal
+                S->>B: list the Job's output path
+                S-->>G: 200 with the files actually published, the full set for Succeeded, whatever was published, possibly none, for Failed or TimedOut, each with name, kind (binary, dwo, diagnostics), blobUri, sizeBytes
+            end
+            G-->>C: the service's status and body,<br/>returned through API Management
+        end
+        Note over C,B: reading blobUri directly is conditional, R-35
+    end

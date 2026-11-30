@@ -1,0 +1,56 @@
+---
+config:
+  sequence:
+    useMaxWidth: false
+    wrap: true
+    width: 260
+    bottomMarginAdj: 20
+---
+%% The config above keeps 16 px text legible, because the fixed render recipe sets no width: natural size, wrapped labels, 260 px lanes that hold each lane label on one line, and a bottom margin that keeps the lower actor label inside the image.
+%% Use #35; for a literal hash in a participant alias; an unescaped hash truncates the label.
+sequenceDiagram
+    actor INV as Invoker (shell, script or CI step)
+    participant CLI as bflat CLI host
+    participant FE as C#35; front end (Roslyn)
+    participant ENG as Native compilation engine
+    participant LLD as lld
+    participant OBJ as llvm-objcopy
+
+    INV->>CLI: bflat build with options and inputs
+    CLI->>ENG: parse, then invoke the build verb handler
+    ENG->>ENG: resolve options, target and inputs (no file list means every .cs under the current directory)
+    ENG->>FE: create the CSharpCompilation
+    FE-->>ENG: compilation
+    ENG->>FE: emit the IL assembly into memory
+    alt compile errors
+        FE-->>ENG: diagnostics
+        ENG-->>INV: error diagnostics on stderr, exit code 1
+    else emit succeeded
+        ENG->>ENG: memory-mapped hand-off to the type system
+        ENG->>ENG: set up the IL provider chain and the feature switches (defaults, option-driven switches, --feature overrides)
+        opt optimizing, unless -O0 is given without -Os or -Ot
+            ENG->>ENG: IL scanner
+        end
+        ENG->>ENG: RyuJIT writes the object file beside the output
+        opt shared library, requested with --target or inferred from a missing entry point
+            ENG->>ENG: write the exports file (.def or .txt)
+        end
+        alt -c given
+            ENG-->>INV: exit code 0, intermediates kept
+        else link
+            ENG->>LLD: start and wait with no timeout
+            LLD-->>ENG: lld exit code
+            ENG->>ENG: best-effort deletion of the object and exports files
+            opt lld returned 0, Linux target, --separate-symbols
+                ENG->>OBJ: pass 1 --only-keep-debug, destination: the output path plus .dwo
+                OBJ-->>ENG: pass 1 exit code
+                break pass 1 returned non-zero
+                    ENG-->>INV: pass 1's exit code at once, passes 2 and 3 not run
+                end
+                ENG->>OBJ: pass 2 --strip-debug --strip-unneeded on the output
+                ENG->>OBJ: pass 3 --add-gnu-debuglink, the output gets a link to the .dwo
+                Note over ENG,OBJ: reached only after pass 1 returned 0, exit codes of passes 2 and 3 are discarded (TS-1)
+            end
+            ENG-->>INV: exit code, lld's when the split did not run, 0 after pass 1 returned 0
+        end
+    end

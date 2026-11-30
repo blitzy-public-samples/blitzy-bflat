@@ -1,0 +1,65 @@
+---
+config:
+  layout: elk
+  elk:
+    mergeEdges: false
+    nodePlacementStrategy: NETWORK_SIMPLEX
+  themeVariables:
+    fontSize: 15px
+  flowchart:
+    useMaxWidth: false
+    wrappingWidth: 300
+---
+%% The config above is render configuration only: natural width keeps the text legible under the fixed render recipe, which sets no width; the ELK layout with unmerged edges keeps the upstream edges on separate routes; the font size and wrapping width keep risk identifiers such as R-35 whole.
+flowchart LR
+    subgraph Callers["Approved NYPA callers (Proposal)"]
+        C1["Build client<br/>network path to be defined"]
+    end
+    subgraph Identity["Microsoft Entra ID, NYPA tenant (Proposal)"]
+        E1["OAuth 2.0 tokens<br/>roles compile.submit, compile.read"]
+    end
+    subgraph VNet["NYPA Azure virtual network (Proposal)"]
+        A1["API Management, internal mode<br/>JWT validation, rate limit, routing"]
+        subgraph Cluster["AKS, Linux node pools x64 and arm64 (Proposal)"]
+            S1["Submission service<br/>reachable only from API Management"]
+            KA["Kubernetes API server"]
+            subgraph JobPod["Compile Job pod, one per request (Proposal)"]
+                P1["Stage step, init container<br/>copies the manifest's source versions"]
+                P2["bflat build, main container entry process<br/>child processes lld, and llvm-objcopy when requested"]
+                P3["Publish step<br/>mechanism to be defined, R-33"]
+            end
+            LA["Node log agent"]
+            B1["Build agents<br/>mirror job, BuildLayouts, debloat"]
+        end
+        F1["Azure Firewall<br/>FQDN egress allowlist"]
+        R1[("ACR, private endpoint<br/>layout images")]
+        ST[("Blob Storage, private endpoints<br/>inputs, outputs, manifests,<br/>status records, mirror")]
+        K1["Key Vault, private endpoint<br/>GitHub credential"]
+        M1["Azure Monitor and Log Analytics"]
+    end
+    subgraph Upstream["Z1 upstream, existing baseline (not Proposal)"]
+        U1["GitHub Packages<br/>BFlat.Compiler NuGet feed"]
+        U2["GitHub Releases<br/>21 pinned release ZIPs"]
+        U3["nuget.org (assumption)<br/>GitHub Actions service"]
+    end
+    C1 -->|"token request"| E1
+    C1 -->|"HTTPS /v1"| A1
+    A1 -->|"validated caller identity"| S1
+    S1 -->|"create Jobs, read Job and Pod status<br/>namespace-scoped Role"| KA
+    KA -.->|"Pod created by the Job controller"| P1
+    S1 -->|"list inputs, write manifest and status records,<br/>list outputs"| ST
+    ST -->|"source versions"| P1
+    P1 -->|"emptyDir src/"| P2
+    P2 -->|"emptyDir out/"| P3
+    P3 -->|"publishable files"| ST
+    R1 -.->|"image pull by kubelet"| P2
+    P2 -.->|"stdout and stderr on the node"| LA
+    LA --> M1
+    K1 -.->|"read through workload identity"| B1
+    B1 -->|"egress only via"| F1
+    F1 -->|"package restore"| U1
+    F1 -->|"release-asset download"| U2
+    F1 --> U3
+    B1 -->|"approved ZIPs and packages"| ST
+    B1 -->|"push layout images"| R1
+    C1 -.->|"conditional artifact read, R-35"| ST

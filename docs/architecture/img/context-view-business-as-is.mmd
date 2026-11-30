@@ -1,0 +1,77 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+    wrappingWidth: 400
+---
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility; wrappingWidth keeps option names such as --stdlib:zero on one line
+flowchart LR
+    subgraph Invokers["Invokers"]
+        DEV["Developers"]
+        SCR["`Build scripts
+and CI steps`"]
+    end
+
+    BF["`bflat CLI
+build: native compilation, links unless -c
+build-il: emits an IL assembly only
+--info: prints version information`"]
+
+    subgraph Outputs["Produced binaries"]
+        EXE["`Native
+executables`"]
+        SHL["`Native shared
+libraries`"]
+        EFI["`.efi images
+UEFI documented only
+with --stdlib:zero,
+not enforced by the CLI`"]
+    end
+
+    subgraph Platforms["Target platforms"]
+        WIN["Windows"]
+        LNX["`Linux
+glibc or bionic`"]
+        FW["UEFI firmware"]
+    end
+
+    FFI["`Foreign callers
+through the
+C ABI (FFI)`"]
+
+    MNT["`Upstream maintainer
+the only actor cicd.yml's
+release steps run for`"]
+
+    subgraph Channels["Distribution channels (existing)"]
+        REL["`GitHub Releases
+tab (existing)`"]
+        WG["winget (existing)"]
+    end
+
+    DEV -->|"invokes"| BF
+    SCR -->|"invokes"| BF
+
+    BF -->|"`build, when it links
+(not with -c)`"| EXE
+    BF -->|"`build, when it links
+(not with -c)`"| SHL
+    BF -->|"`build, when it links
+(not with -c)`"| EFI
+
+    EXE -->|"runs on"| WIN
+    EXE -->|"runs on"| LNX
+    SHL -->|"loaded on"| WIN
+    SHL -->|"loaded on"| LNX
+    EFI -->|"booted by"| FW
+
+    FFI -->|"`calls exported
+entry points`"| SHL
+
+    MNT -->|"`CD-mode run of cicd.yml:
+creates a draft release
+and attaches the archives`"| REL
+    REL -->|"`download a release,
+unzip, add to PATH`"| DEV
+    WG -->|"`winget install
+bflat (Windows)`"| DEV

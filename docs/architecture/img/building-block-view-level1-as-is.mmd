@@ -1,0 +1,74 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+    wrappingWidth: 400
+---
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility; wrappingWidth keeps paths and option names on one line
+flowchart TB
+    WF["`CI/CD workflow
+.github/workflows/cicd.yml`"]
+    LBD["`Layout builder
+src/bflat/bflat.csproj, target BuildLayouts`"]
+    subgraph Repo["Repository modules"]
+        %% The module declaration order keeps every edge clear of the unrelated module boxes
+        CC["`bflat compiler
+src/bflat`"]
+        DBL["`debloat
+src/debloat`"]
+        ZL["`ZeroLib
+src/zerolib`"]
+        TH["`Test harness
+src/bflat.Tests`"]
+    end
+    LAY[("`layouts/ contract
+one folder per host with bflat, ref/, lib/, bin/`")]
+    NOTE["`No ProjectReference in any tracked project file.
+The blocks integrate through the sources
+the layout builder compiles and through
+the layouts/ folder, rooted by LayoutsDirectory
+in src/Directory.Build.props`"]
+
+    WF -->|"runs BuildLayouts"| LBD
+    WF -->|"runs debloat"| DBL
+    WF -->|"runs tests, CI mode only"| TH
+    WF -->|"`every run: archives each
+host folder and uploads
+workflow artifacts;
+CD mode, maintainer
+actor only: creates a
+draft release and
+attaches the archives`"| LAY
+    LBD -->|"`compiles the sources:
+SDK build, then
+self-compile with
+the SDK-built bflat`"| CC
+    LBD -->|"`compiles the sources:
+eight build-il runs
+in src/zerolib`"| ZL
+    LBD -->|"`writes each
+host folder: extracted
+downloads, the
+self-compiled bflat,
+zerolib.dll in lib/ per
+OS and architecture,
+and ref/zerolib.dll`"| LAY
+    DBL -->|"`rewrites: compacts each
+host's lib/ in
+the workflow`"| LAY
+    CC -->|"`compile-time read: by
+default ref/ and lib/ of its
+home layout, and the bin/
+tools it runs; home is
+BFLAT_HOME, else
+AppContext.BaseDirectory`"| LAY
+    %% Invisible link for layout only; it draws nothing. Declared before the test-run edge, it holds layouts/ under the module row, so the test-run arrow stays clear of the compile-time-read label
+    ZL ~~~ LAY
+    TH -->|"`test run: runs the bflat
+in layouts/ for its OS
+and architecture`"| LAY
+    %% The note hangs below layouts/: as the source of the undirected dotted leader, layouts/ ranks above the note, so the leader leaves the cylinder's bottom, apart from the arrowheads entering it
+    LAY -.- NOTE
+
+    classDef note fill:#ffffff,stroke:#888888,stroke-dasharray:5 5
+    class NOTE note

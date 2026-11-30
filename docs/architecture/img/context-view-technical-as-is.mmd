@@ -1,0 +1,119 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+    wrappingWidth: 400
+---
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility; wrappingWidth keeps option and file names on one line
+flowchart LR
+    subgraph Inputs["Compile inputs"]
+        ARGS["`Command-line arguments
+and @file response files`"]
+        ENV["`Environment variables, names only
+BFLAT_HOME, BFLAT_LIB, BFLAT_LD,
+BFLAT_OBJCOPY, BFLAT_TIMINGS`"]
+        SRC["`C# sources
+every .cs under the current directory by default`"]
+    end
+    BF["`bflat process
+build: native compilation, links unless -c
+build-il: emits an IL assembly only
+--info: prints version information`"]
+    subgraph Layout["Layout under BFLAT_HOME, else AppContext.BaseDirectory"]
+        %% Keep WindowsAPIs.txt out of the BuildLayouts path; see TS-11 in ../arc42.md for the provenance gap.
+        REF["ref/ reference assemblies"]
+        LIB["`lib/ per OS, architecture and libc
+target libraries`"]
+        BIN["`bin/ lld and llvm-objcopy, the default tools
+with the .exe suffix on Windows hosts`"]
+    end
+    JIT["`jitinterface_ plus the process architecture
+native library, loaded with
+DllImportSearchPath.ApplicationDirectory`"]
+    subgraph Children["Child processes of build"]
+        LLD["`lld
+waited on with no timeout`"]
+        OBJ["`llvm-objcopy
+up to three passes`"]
+    end
+    LB["`Package restore and BuildLayouts
+dotnet build -t:BuildLayouts
+on a contributor machine or the CI runner`"]
+    subgraph Upstream["Build-time upstream services (existing)"]
+        GP["`GitHub Packages (existing)
+BFlat.Compiler restore`"]
+        GR["`GitHub Releases (existing)
+21 pinned ZIPs`"]
+        NU["nuget.org (existing, assumption)"]
+        GA["`GitHub Actions (existing)
+ubuntu-latest runner`"]
+    end
+    subgraph Produced["Produced files"]
+        OUT["Executable, shared library or .efi image"]
+        DWO["`Debug-info file beside the output
+named the output path plus .dwo`"]
+    end
+    subgraph Targets["Run-time counterparts"]
+        W32["Win32 APIs"]
+        LIBC["`libc: glibc,
+or bionic with --libc bionic`"]
+        LSN["libSystem.Native"]
+        UFW["UEFI firmware"]
+        CABI["C-ABI callers"]
+    end
+    ARGS --> BF
+    ENV --> BF
+    SRC --> BF
+    BF -->|"`references:
+build and build-il,
+not with --stdlib:none`"| REF
+    BF -->|"`build: library inputs;
+BFLAT_LIB replaces
+the default search path`"| LIB
+    JIT -.->|"`loaded by build
+with -m native,
+same architecture only`"| BF
+    BIN -->|"`default unless
+BFLAT_LD`"| LLD
+    BIN -->|"`default unless
+BFLAT_OBJCOPY`"| OBJ
+    LIB -->|"`link libraries;
+BFLAT_LIB replaces
+the default search path`"| LLD
+    BF -->|"`build spawns,
+not with -c`"| LLD
+    BF -.->|"`build spawns after
+lld returns 0, for
+Linux targets with
+--separate-symbols`"| OBJ
+    LLD -->|"writes"| OUT
+    OBJ -.->|"`pass 1 writes it:
+--only-keep-debug;
+a failure returns
+at once`"| DWO
+    OBJ -.->|"`passes 2 and 3, only
+after pass 1 returns 0:
+strip debug and
+unneeded symbols,
+add the GNU debuglink`"| OUT
+    OUT -->|"Windows targets"| W32
+    OUT -->|"`all Linux targets
+link -lc`"| LIBC
+    OUT -.->|"`Linux targets link
+-lSystem.Native only
+when --stdlib
+is not none`"| LSN
+    OUT -->|"UEFI targets"| UFW
+    CABI -->|"`call the exported
+entry points of
+a shared library`"| OUT
+    %% Invisible links order the nodes so that no edge passes behind an unrelated node
+    OUT ~~~ CABI
+    DWO ~~~ OUT
+    GA -->|"runs"| LB
+    LB -->|"release-asset download"| GR
+    LB -->|"package restore"| GP
+    LB -.->|"`package restore
+(assumption)`"| NU
+    LB -->|"`extracts and
+self-compiles the layout`"| Layout

@@ -1,0 +1,71 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+---
+%% The config above keeps the PNG at the diagram's natural width, because the fixed render recipe sets no width and would shrink the text out of legibility
+flowchart LR
+    subgraph Compiler["bflat compiler process, src/bflat"]
+        CLI["`CLI host
+Program.cs, CommandBase.cs`"]
+        OPT["`Option catalogue
+CommonOptions.cs`"]
+        FE["`C# front end
+ILBuildCommand.cs, Roslyn`"]
+        BR["`Type-system bridge
+BflatTypeSystemContext.cs`"]
+        ENG["`Native compilation engine
+BuildCommand.cs, ILCompiler and RyuJIT`"]
+        PIP["`Interop policy
+ConfigurablePInvokePolicy.cs`"]
+        ISA["`ISA configurator
+InstructionSetHelpers.cs`"]
+        LNK["`Link and symbol stage
+BuildCommand.cs`"]
+        PW["`PerfWatch
+PerfWatch.cs, phase timer
+active only under BFLAT_TIMINGS`"]
+    end
+
+    LLD["`lld
+child process`"]
+    OBJ["`llvm-objcopy
+child process`"]
+    ILA["`IL assembly
+build-il output`"]
+    NAT["Native executable, shared library or .efi image"]
+    DWO["`Debug-symbol file
+output path plus .dwo`"]
+
+    CLI -->|"build or build-il verb"| OPT
+    OPT -->|"inputs, references, resources, defines"| FE
+    FE -->|"build-il: emits IL to the output file"| ILA
+    FE -->|"build: in-memory PE, PDB embedded by default"| BR
+    BR -->|"compiled module"| ENG
+    PIP -->|"direct or lazy P/Invoke"| ENG
+    ISA -->|"instruction-set support"| ENG
+    ENG -->|"object file, exports file for shared libraries; skipped with -c"| LNK
+    LNK -->|"spawns, waits with no timeout"| LLD
+    LNK -.->|"`up to three passes,
+only after lld returns 0,
+for Linux targets with
+--separate-symbols`"| OBJ
+    LLD -->|"writes"| NAT
+    OBJ -.->|"`passes 2 and 3, in place,
+only after pass 1 returns 0:
+--strip-debug
+--strip-unneeded, then
+--add-gnu-debuglink`"| NAT
+    OBJ -.->|"`pass 1, --only-keep-debug:
+destination`"| DWO
+    OBJ -.->|"`exit codes: a non-zero
+pass 1 code is returned
+at once and passes 2
+and 3 do not run; the
+codes of passes 2 and 3
+are discarded (TS-1)`"| LNK
+
+    PW -.->|"Total"| CLI
+    PW -.->|"Create IL compilation, GetEntryPoint, C# compiler emit"| FE
+    PW -.->|"Scanner, Native compile"| ENG
+    PW -.->|"Link, Objcopy"| LNK
