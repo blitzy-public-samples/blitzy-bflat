@@ -62,10 +62,13 @@ home layout, and the bin/
 tools it runs; home is
 BFLAT_HOME, else
 AppContext.BaseDirectory`"| LAY
+    %% Invisible link for layout only; it draws nothing. Declared before the test-run edge, it holds layouts/ under the module row, so the test-run arrow stays clear of the compile-time-read label
+    ZL ~~~ LAY
     TH -->|"`test run: runs the bflat
 in layouts/ for its OS
 and architecture`"| LAY
-    NOTE -.- LAY
+    %% The note hangs below layouts/: as the source of the undirected dotted leader, layouts/ ranks above the note, so the leader leaves the cylinder's bottom, apart from the arrowheads entering it
+    LAY -.- NOTE
 
     classDef note fill:#ffffff,stroke:#888888,stroke-dasharray:5 5
     class NOTE note

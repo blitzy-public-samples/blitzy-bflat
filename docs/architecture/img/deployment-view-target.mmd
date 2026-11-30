@@ -2,9 +2,27 @@
 config:
   flowchart:
     useMaxWidth: false
+    rankSpacing: 64
+    subGraphTitleMargin:
+      top: 0
+      bottom: 24
 ---
 %% useMaxWidth false keeps the rendered PNG at the diagram's natural size; at the
 %% renderer's fixed 800 px page width this many nodes would shrink below legibility.
+%% The renderer centres each subgraph title over its subgraph, and an edge from a
+%% higher row enters a node through its top. The private-endpoints title breaks
+%% after "and", which narrows it so that the callers' conditional read enters the
+%% private endpoints beside it; on one line the title spans that entry point. The
+%% submission-namespace title breaks before its Proposal marker, which widens the
+%% gap between it and the edge from API Management. subGraphTitleMargin bottom
+%% adds room under every subgraph title, so these two-line titles stay clear of
+%% the nodes below them. The Linux x64 node pool is declared first so that it takes
+%% the left end of the pool row; declared between the other two pools it sits under
+%% the row's title, and the compile Job pods' edge to it crosses that title.
+%% rankSpacing 64 widens the gap between rows, because subGraphTitleMargin extends
+%% each subgraph's top border up into the gap above it: at the default of 50 the
+%% edge labels in that gap, such as "validated caller identity" and both
+%% "scheduled on" labels, rest on the top border of the subgraph their edge enters.
 flowchart TB
     subgraph Tgt["Target deployment (Proposal)"]
         CALL["`Approved NYPA callers
@@ -17,11 +35,12 @@ NYPA tenant`"]
 internal mode`"]
             subgraph AKS["AKS cluster (Proposal)"]
                 subgraph Pools["Node pools (Proposal)"]
-                    SYSP["System node pool"]
                     X64P["Linux x64 node pool"]
+                    SYSP["System node pool"]
                     ARMP["Linux arm64 node pool"]
                 end
-                subgraph NsSub["Namespace submission (Proposal)"]
+                subgraph NsSub["`Namespace submission
+(Proposal)`"]
                     SUB["Submission service"]
                 end
                 KAPI["`Kubernetes API server
@@ -37,7 +56,8 @@ self-hosted runners`"]
                 end
                 NLA["Node log agent"]
             end
-            subgraph PE["Private endpoints and private DNS zones (Proposal)"]
+            subgraph PE["`Private endpoints and
+private DNS zones (Proposal)`"]
                 ACR[("`ACR Premium
 layout images`")]
                 BLOB[("`Blob Storage
@@ -87,13 +107,23 @@ on the node`"| NLA
 R-35`"| BLOB
     %% Layout only: invisible links (~~~) draw nothing and only steer placement.
     %% ENTRA ~~~ APIM gives Entra ID its own row between the callers and the virtual
-    %% network. APIM ~~~ AGT holds API Management above the build-agents namespace.
-    %% JOB ~~~ SYSP centres the compile Job pods above the node pool row. MON ~~~ FW
-    %% puts the firewall at the bottom so its egress edges reach the Z1 upstream
-    %% without crossing other nodes. ACR ~~~ KV sets Key Vault one row below ACR so
-    %% the build agents' Key Vault edge does not pass behind the ACR node.
+    %% network. JOB ~~~ SYSP holds the compile Job pods above the node pool row;
+    %% without it the pods drift to the right of the row and the Kubernetes API
+    %% server's edge into them crosses the compile-jobs title. MON ~~~ FW puts the
+    %% firewall at the bottom so its egress edges reach the Z1 upstream without
+    %% crossing other nodes. ACR ~~~ KV sets Key Vault one row below ACR so the
+    %% build agents' Key Vault edge does not pass behind the ACR node. BLOB ~~~ NLA
+    %% sets the node log agent below Blob Storage, which places the private
+    %% endpoints to the right of the cluster; on the left the callers' conditional
+    %% read crosses the private-endpoints title, the Kubernetes API server's edge
+    %% crosses the compile-jobs title, and the submission service's Blob Storage
+    %% edge runs over the stage-and-publish label. CALL ~~~ SUB shifts API
+    %% Management to the left of the submission service, so the edge between them
+    %% runs well clear of the submission-namespace title; with API Management
+    %% straight above the service, that edge passes a few pixels from the title.
     ENTRA ~~~ APIM
-    APIM ~~~ AGT
     JOB ~~~ SYSP
     MON ~~~ FW
     ACR ~~~ KV
+    BLOB ~~~ NLA
+    CALL ~~~ SUB

@@ -5,8 +5,9 @@ config:
     wrap: true
 ---
 %% Natural size and wrapped text keep the PNG legible under the fixed render recipe, which sets no width
+%% The caller is a box, not a stick figure, because the wrapped stick-figure label overlapped the figure's legs and the first note's border.
 sequenceDiagram
-    actor C as Approved caller (Proposal)
+    participant C as Approved caller (Proposal)
     participant E as Microsoft Entra ID (Proposal)
     participant G as API Management (Proposal)
     participant S as Submission service (Proposal)
@@ -54,7 +55,7 @@ sequenceDiagram
                 end
             end
         end
-        G-->>C: the service's status and body, returned through API Management
+        G-->>C: the service's status and body,<br/>returned through API Management
     end
 
     S->>K: watch Jobs and list the namespace periodically, for every Job
@@ -73,7 +74,7 @@ sequenceDiagram
                     K-->>S: Pod failed before the bflat container started
                     S->>S: candidate Failed without exitCode, no startedAt
                 else the kubelet starts the stage init container
-                    Note over K,ST: the Job controller creates the Pod attempt, the kubelet starts the stage init container
+                    Note over K,ST: the Job controller creates<br/>the Pod attempt, the kubelet<br/>starts the stage init container
                     Note over S,B: prerequisite: the stage step obtains this Job's manifest by an authorised read of that manifest or a trusted delivery path, mechanism to be defined, R-36
                     ST->>B: read exactly the manifest's blob versions with the Job's read identity
                     alt staging fails, missing version or size mismatch
@@ -150,9 +151,9 @@ sequenceDiagram
             alt neither record nor live Job, or another caller's Job
                 S-->>G: 404 unknown jobId with error body
             else caller is the owner
-                S-->>G: 200 with jobId, state, exitCode when bflat exited, startedAt when bflat started, finishedAt once terminal
+                S-->>G: 200 with jobId, state,<br/>exitCode when bflat<br/>exited, startedAt<br/>when bflat started,<br/>finishedAt once<br/>terminal
             end
-            G-->>C: the service's status and body, returned through API Management
+            G-->>C: the service's status and body,<br/>returned through API Management
         end
         C->>G: GET /v1/compile-jobs/{jobId}/artifacts
         alt token missing or invalid, or role compile.read missing
@@ -173,7 +174,7 @@ sequenceDiagram
                 S->>B: list the Job's output path
                 S-->>G: 200 with the files actually published, the full set for Succeeded, whatever was published, possibly none, for Failed or TimedOut, each with name, kind (binary, dwo, diagnostics), blobUri, sizeBytes
             end
-            G-->>C: the service's status and body, returned through API Management
+            G-->>C: the service's status and body,<br/>returned through API Management
         end
         Note over C,B: reading blobUri directly is conditional, R-35
     end
