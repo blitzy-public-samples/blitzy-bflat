@@ -61,13 +61,13 @@ namespace Internal.Runtime.CompilerHelpers
         /// </summary>
         /// <returns>A new empty <c>string</c> array [src/zerolib/Internal/Startup.Efi.cs:L48].</returns>
         /// <remarks>
-        /// <para>Each call allocates its own array [src/zerolib/Internal/Startup.Efi.cs:L48], which is never freed,
-        /// because ZeroLib has no garbage collector [src/zerolib/README.md:L6].</para>
-        /// <para>Assumption: compiler-generated startup code calls this method and passes the returned array to the
+        /// Each call allocates its own array [src/zerolib/Internal/Startup.Efi.cs:L48], which is never freed,
+        /// because ZeroLib has no garbage collector [src/zerolib/README.md:L6].
+        /// Assumption: compiler-generated startup code calls this method and passes the returned array to the
         /// program's <c>Main</c> (reason: no caller exists in the repository
         /// [`git grep -n -e GetMainMethodArguments --and --not -e 'internal static string\[\] GetMainMethodArguments()' 5c2a614 -- src`: no match],
         /// and the source comment on <c>StartupCodeHelpers</c> says that the compiler looks for this class and its
-        /// helpers that initialize the process [src/zerolib/Internal/Stubs.cs:L56-58]).</para>
+        /// helpers that initialize the process [src/zerolib/Internal/Stubs.cs:L56-58]).
         /// </remarks>
         internal static string[] GetMainMethodArguments()
         {
@@ -82,13 +82,13 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/Internal/Startup.Efi.cs:L105].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib never reads the value: <c>_handle</c> is private and the struct declares no other member
+    /// ZeroLib never reads the value: <c>_handle</c> is private and the struct declares no other member
     /// [src/zerolib/Internal/Startup.Efi.cs:L53-56]
-    /// [`git grep -n -w -e _handle --and --not -e 'private IntPtr _handle;' 5c2a614 -- src`: no match].</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// [`git grep -n -w -e _handle --and --not -e 'private IntPtr _handle;' 5c2a614 -- src`: no match].
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L52-56]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     struct EFI_HANDLE
@@ -102,14 +102,14 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Console.Efi.cs:L41-44], [src/zerolib/System/Environment.Efi.cs:L30].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib reaches it through <see cref="EFI_SYSTEM_TABLE.ConOut"/>
+    /// ZeroLib reaches it through <see cref="EFI_SYSTEM_TABLE.ConOut"/>
     /// [src/zerolib/Internal/Startup.Efi.cs:L104], [src/zerolib/System/Console.Efi.cs:L28]. The private pads place
     /// <see cref="OutputString"/>, <see cref="SetAttribute"/> and <see cref="SetCursorPosition"/> in the second, sixth
-    /// and eighth pointer-sized slots [src/zerolib/Internal/Startup.Efi.cs:L59-69].</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// and eighth pointer-sized slots [src/zerolib/Internal/Startup.Efi.cs:L59-69].
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L58-69]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL
@@ -183,15 +183,15 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Console.Efi.cs:L50-61].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib uses this table only to call <see cref="ReadKeyStroke"/> through
+    /// ZeroLib uses this table only to call <see cref="ReadKeyStroke"/> through
     /// <see cref="EFI_SYSTEM_TABLE.ConIn"/> [src/zerolib/System/Console.Efi.cs:L55]
     /// [`git grep -n -w -e ConIn --and --not -e ReadKeyStroke --and --not -e 'EFI_SIMPLE_TEXT_INPUT_PROTOCOL\* ConIn;' 5c2a614 -- src`: no match].
     /// The private pad places <see cref="ReadKeyStroke"/> in the second pointer-sized slot
-    /// [src/zerolib/Internal/Startup.Efi.cs:L79-83].</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// [src/zerolib/Internal/Startup.Efi.cs:L79-83].
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L78-83]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_SIMPLE_TEXT_INPUT_PROTOCOL
@@ -218,12 +218,12 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/Internal/Startup.Efi.cs:L86-93].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib reads neither the header nor any of its fields
-    /// [`git grep -n -w -E -e 'Hdr|Signature|Revision|HeaderSize|Crc32|Reserved' --and --not -e 'readonly (ulong|uint|EFI_TABLE_HEADER) (Hdr|Signature|Revision|HeaderSize|Crc32|Reserved);' 5c2a614 -- src/zerolib`: no match].</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// ZeroLib reads neither the header nor any of its fields
+    /// [`git grep -n -w -E -e 'Hdr|Signature|Revision|HeaderSize|Crc32|Reserved' --and --not -e 'readonly (ulong|uint|EFI_TABLE_HEADER) (Hdr|Signature|Revision|HeaderSize|Crc32|Reserved);' 5c2a614 -- src/zerolib`: no match].
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L85-93]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     readonly struct EFI_TABLE_HEADER
@@ -292,7 +292,7 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Thread.Efi.cs:L25].
     /// </summary>
     /// <remarks>
-    /// <para>The pointer is kept in a process-wide static and read through <c>EfiSystemTable</c>
+    /// The pointer is kept in a process-wide static and read through <c>EfiSystemTable</c>
     /// [src/zerolib/System/Object.Efi.cs:L25], [src/zerolib/System/Object.Efi.cs:L27-28]. ZeroLib reads only
     /// <see cref="ConIn"/>, <see cref="ConOut"/>, <see cref="RuntimeServices"/> and <see cref="BootServices"/>
     /// [src/zerolib/System/Console.Efi.cs:L55], [src/zerolib/System/Console.Efi.cs:L28],
@@ -300,11 +300,11 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Thread.Efi.cs:L25]
     /// [`git grep -n -w -E -e 'Hdr|FirmwareVendor|FirmwareRevision|ConsoleInHandle|ConsoleOutHandle|StandardErrorHandle|StdErr' --and --not -e 'public readonly [A-Za-z_]+\*? (Hdr|FirmwareVendor|FirmwareRevision|ConsoleInHandle|ConsoleOutHandle|StandardErrorHandle|StdErr);' --and --not -e 'readonly EFI_TABLE_HEADER Hdr;' 5c2a614 -- src/zerolib`: no match].
     /// The fields declared before the four read ones fix their positions
-    /// [src/zerolib/Internal/Startup.Efi.cs:L96-109].</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// [src/zerolib/Internal/Startup.Efi.cs:L96-109].
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L95-109]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_SYSTEM_TABLE
@@ -419,19 +419,19 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Environment.Efi.cs:L42-46].
     /// </summary>
     /// <remarks>
-    /// <para><c>TickCount64</c> combines the fields with approximate calendar arithmetic, counting 365 days per year
+    /// <c>TickCount64</c> combines the fields with approximate calendar arithmetic, counting 365 days per year
     /// and 31 days per month, so its result is not an exact elapsed-time count
-    /// [src/zerolib/System/Environment.Efi.cs:L44-46].</para>
-    /// <para>When the millisecond count that <c>TickCount64</c> computes equals the last one it recorded, it adds
+    /// [src/zerolib/System/Environment.Efi.cs:L44-46].
+    /// When the millisecond count that <c>TickCount64</c> computes equals the last one it recorded, it adds
     /// <c>Environment.s_stallSinceLastTickCount</c> to that count; otherwise it records the new count and resets
     /// <c>s_stallSinceLastTickCount</c> to 0 [src/zerolib/System/Environment.Efi.cs:L51-58]. <c>Thread.Sleep</c> adds
     /// each requested <c>delayMs</c> to the counter whatever <see cref="EFI_BOOT_SERVICES.Stall"/> returns
     /// [src/zerolib/System/Thread.Efi.cs:L25-26], so the added amount is the sum of the delays requested since the last
-    /// reset, not measured or elapsed stall time.</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// reset, not measured or elapsed stall time.
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L111-125]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     struct EFI_TIME
@@ -513,13 +513,13 @@ namespace Internal.Runtime.CompilerHelpers
         /// [src/zerolib/System/Environment.Efi.cs:L46].
         /// </summary>
         /// <remarks>
-        /// <para><c>TickCount64</c> divides it by 1,000,000 with integer division and adds the quotient to its count as
+        /// <c>TickCount64</c> divides it by 1,000,000 with integer division and adds the quotient to its count as
         /// milliseconds [src/zerolib/System/Environment.Efi.cs:L46]. The source notes that some systems report zero
-        /// here [src/zerolib/System/Environment.Efi.cs:L48-50].</para>
-        /// <para>The <see cref="EFI_TIME"/> remarks describe how <c>TickCount64</c> compensates with requested sleep
-        /// delays.</para>
-        /// <para>The field's meaning as a member of the UEFI structure is defined by the UEFI Specification (external,
-        /// [10]); the repository does not establish it.</para>
+        /// here [src/zerolib/System/Environment.Efi.cs:L48-50].
+        /// The <see cref="EFI_TIME"/> remarks describe how <c>TickCount64</c> compensates with requested sleep
+        /// delays.
+        /// The field's meaning as a member of the UEFI structure is defined by the UEFI Specification (external,
+        /// [10]); the repository does not establish it.
         /// </remarks>
         public uint Nanosecond;
         /// <summary>
@@ -563,14 +563,14 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Environment.Efi.cs:L43].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib creates no instance of the type: it uses the type only as that parameter's pointee type
+    /// ZeroLib creates no instance of the type: it uses the type only as that parameter's pointee type
     /// [src/zerolib/Internal/Startup.Efi.cs:L139]
     /// [`git grep -n -w -e EFI_TIME_CAPABILITIES --and --not -e 'struct EFI_TIME_CAPABILITIES$' --and --not -e 'unmanaged.EFI_TIME\*, EFI_TIME_CAPABILITIES\*, ulong. GetTime;' 5c2a614 -- src`: no match].
-    /// The repository therefore establishes no local role for its fields.</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// The repository therefore establishes no local role for its fields.
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L127-133]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     struct EFI_TIME_CAPABILITIES
@@ -585,14 +585,14 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/System/Environment.Efi.cs:L43].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib uses the table for no other call and reaches it through
+    /// ZeroLib uses the table for no other call and reaches it through
     /// <see cref="EFI_SYSTEM_TABLE.RuntimeServices"/> [src/zerolib/System/Environment.Efi.cs:L43]
     /// [`git grep -n -w -e RuntimeServices --and --not -e GetTime --and --not -e 'EFI_RUNTIME_SERVICES\* RuntimeServices;' 5c2a614 -- src`: no match].
-    /// The header places <see cref="GetTime"/> directly after it [src/zerolib/Internal/Startup.Efi.cs:L136-140].</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// The header places <see cref="GetTime"/> directly after it [src/zerolib/Internal/Startup.Efi.cs:L136-140].
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L135-140]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_RUNTIME_SERVICES
@@ -627,16 +627,16 @@ namespace Internal.Runtime.CompilerHelpers
     /// [src/zerolib/Internal/Stubs.cs:L149], [src/zerolib/System/Thread.Efi.cs:L25].
     /// </summary>
     /// <remarks>
-    /// <para>ZeroLib uses the table for no other calls and reaches it through
+    /// ZeroLib uses the table for no other calls and reaches it through
     /// <see cref="EFI_SYSTEM_TABLE.BootServices"/> [src/zerolib/Internal/Stubs.cs:L149],
     /// [src/zerolib/System/Thread.Efi.cs:L25]
     /// [`git grep -n -w -e BootServices --and --not -e AllocatePool --and --not -e Stall --and --not -e 'EFI_BOOT_SERVICES\* BootServices;' 5c2a614 -- src`: no match].
     /// The private header and pads place <see cref="AllocatePool"/> sixth and <see cref="Stall"/> twenty-ninth among
-    /// the pointer-sized entries after the header [src/zerolib/Internal/Startup.Efi.cs:L143-175].</para>
-    /// <para>Sequential layout fixes a local declaration order of the fields
+    /// the pointer-sized entries after the header [src/zerolib/Internal/Startup.Efi.cs:L143-175].
+    /// Sequential layout fixes a local declaration order of the fields
     /// [src/zerolib/Internal/Startup.Efi.cs:L142-175]; the repository does not establish that this order matches the
     /// firmware's ABI. The struct's correspondence to the UEFI type of the same name is external (UEFI Specification,
-    /// [10]).</para>
+    /// [10]).
     /// </remarks>
     [StructLayout(LayoutKind.Sequential)]
     unsafe readonly struct EFI_BOOT_SERVICES
@@ -687,13 +687,13 @@ namespace Internal.Runtime.CompilerHelpers
         /// [src/zerolib/System/Thread.Efi.cs:L23-25].
         /// </summary>
         /// <remarks>
-        /// <para>The factor 1000 suggests a microsecond argument; that unit is the UEFI meaning of the service
+        /// The factor 1000 suggests a microsecond argument; that unit is the UEFI meaning of the service
         /// (external, [10]), which the repository does not establish. <c>Thread.Sleep</c> ignores the returned status
         /// and does not check <c>delayMs</c>, so a negative delay, or one whose product with 1000 exceeds the
-        /// <c>uint</c> range, is not rejected [src/zerolib/System/Thread.Efi.cs:L23-25].</para>
-        /// <para>Whatever the call returns, <c>Thread.Sleep</c> then adds the requested <c>delayMs</c> to
+        /// <c>uint</c> range, is not rejected [src/zerolib/System/Thread.Efi.cs:L23-25].
+        /// Whatever the call returns, <c>Thread.Sleep</c> then adds the requested <c>delayMs</c> to
         /// <c>Environment.s_stallSinceLastTickCount</c> [src/zerolib/System/Thread.Efi.cs:L26]. The
-        /// <see cref="EFI_TIME"/> remarks describe how <c>Environment.TickCount64</c> uses that counter.</para>
+        /// <see cref="EFI_TIME"/> remarks describe how <c>Environment.TickCount64</c> uses that counter.
         /// </remarks>
         public readonly delegate* unmanaged<uint, ulong> Stall;
     }

@@ -26,7 +26,7 @@ sequenceDiagram
     else workflow CD mode, release version given
         WF->>MSB: dotnet build src/bflat/bflat.csproj -t:BuildLayouts -c:Release -p:Version=VERSION
     end
-    Note over MSB: implicit restore of dotnet build, order per .NET SDK 10.0.404 NuGet.targets (external)
+    Note over MSB: implicit restore of dotnet build, in a target order the .NET SDK defines, not the repository (assumption, reason in the caption)
     MSB->>MSB: restore collects the package references (CollectPackageReferences)
     MSB->>GR: DownloadRuntimeArtifacts and DownloadBlobs, AfterTargets CollectPackageReferences, each only when its family's versioned ZIPs are not all cached
     GR-->>CACHE: release ZIPs, no checksum step
